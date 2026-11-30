@@ -2948,12 +2948,13 @@ const PRIVATE_CANNED_DEFAULT = [
   '📋 查詢自己的報名與繳費狀態：輸入「查詢報名」',
   '北屯鬧起來活動資訊：https://ccs2024taiwan.pages.dev',
   '',
-  '里長參選人莊晴全 敬上',
+  '廍子里大小事社群 敬上',
 ].join('\n');
 
 /** 私訊時回覆的罐頭訊息，可在試算表選單「修改私訊罐頭訊息」更改。 */
+// 里長 11/30：署名「里長參選人莊晴全 敬上」改為「廍子里大小事社群 敬上」（試算表選單改過的罐頭訊息也一起換）
 function privateCannedText_() {
-  return prop_('PRIVATE_CANNED_TEXT') || PRIVATE_CANNED_DEFAULT;
+  return String(prop_('PRIVATE_CANNED_TEXT') || PRIVATE_CANNED_DEFAULT).split('里長參選人莊晴全 敬上').join('廍子里大小事社群 敬上');
 }
 
 function editCannedText() {
@@ -5315,7 +5316,7 @@ function paidNoticeText_(items) {
     lines.push('', `${x.label}${x.group ? '｜' + x.group : ''}${x.no ? '｜' + x.no + ' 號' : ''}${x.proxy ? '｜主辦代繳' : ''}`, `　👤 ${x.name}`);
     if (PAID_NOTICE_INFO[x.label]) lines.push('　' + PAID_NOTICE_INFO[x.label].replace(/\n/g, '\n　'));
   });
-  lines.push('', '📋 輸入「查詢報名」可以隨時查看報名資料。', '期待在活動見到您！🎃', '', '里長參選人莊晴全 敬上');
+  lines.push('', '📋 輸入「查詢報名」可以隨時查看報名資料。', '期待在活動見到您！🎃', '', '廍子里大小事社群 敬上');
   return lines.join('\n').slice(0, 4900);
 }
 
@@ -5444,7 +5445,7 @@ const SCHEDULED_BROADCASTS = [
 // 里長 10/13：「功能都確定了，在群組發布一下你能做什麼、怎麼做」→ 發到管理群（內容就是「全全 網站功能」的說明）
 SCHEDULED_BROADCASTS.push({ id: 'mgmt-help-1013', at: '2026-10-13T21:55:00+08:00', title: '管理群網站功能說明', kind: 'mgmtGroup',
   text: ['各位夥伴好 🙌', '官方帳號「全全」現在可以幫大家直接管理活動網站，群組裡每個人都可以用！', '指令前面加「全全」或 @官方帳號 👇'].concat(MGMT_HELP_TEXT.split('\n').slice(2))
-    .concat(['', '不會用就在群組打「全全 網站功能」，隨時叫出這份說明 😊', '', '里長參選人莊晴全 敬上']).join('\n') });
+    .concat(['', '不會用就在群組打「全全 網站功能」，隨時叫出這份說明 😊', '', '廍子里大小事社群 敬上']).join('\n') });
 // 里長 10/14：「回報」換成快速報修 → 里辦服務分頁左上「回報」（工作人員專用）改成「快速報修」（萬聖節分頁原本就有）
 SCHEDULED_BROADCASTS.push({ id: 'richmenu-service-v4-1014', at: '2026-10-14T17:00:00+08:00', title: '里辦服務分頁加上快速報修', kind: 'richMenuSwap',
   swap: { alias: 'lizhang-tab-service', name: '里辦主選單v4-服務分頁(快速報修)',
@@ -5512,7 +5513,7 @@ SCHEDULED_BROADCASTS.push({ id: 'services-howto-1020', at: '2026-10-20T19:00:00+
     '📌 需提前 7 天預約，不開放當天預約',
     '查詢或取消預約：輸入「我的預約」',
     '',
-    '里長參選人莊晴全 敬上',
+    '廍子里大小事社群 敬上',
   ].join('\n')],
   buttons: { text: '點下面開始使用 👇', links: [{ label: '🔧 立即報修', page: 'repair' }, { label: '⚖️ 預約律師', page: 'booking' }] } });
 // 里長 10/20：曾議員團隊窗口按錯 F0004 的「已完成」（「我按錯了 還沒完成」）→「恢復剛剛 F0004」
@@ -5848,7 +5849,7 @@ SCHEDULED_BROADCASTS.push({ id: 'afternoon-start-1017', at: '2026-10-17T13:30:00
     '',
     '📅 明天 10/18（日）還有親子陀螺賽、變裝限定場、手工皂DIY、集章兌換，晚上 18:00 百鬼嘉年華變裝大賽！',
     '',
-    '里長參選人莊晴全 敬上',
+    '廍子里大小事社群 敬上',
   ].join('\n') });
 // 里長 10/17 09:00 指示：通知開放組報名者快開賽了
 SCHEDULED_BROADCASTS.push({ id: 'call-open-1017', at: '2026-10-17T09:00:00+08:00', title: '開放組快開賽通知', kind: 'sessionCall',
@@ -5941,7 +5942,7 @@ SCHEDULED_BROADCASTS.push({ id: 'lawyer-wedthu-group-1014', at: '2026-10-14T18:2
     '有人預約時會在這個群組通知；在群組輸入「預約狀況」可以看預約情形，律師私訊官方 LINE 輸入「預約狀況」可看自己的完整名單。',
     '',
     '辛苦了，謝謝律師們！',
-    '里長參選人莊晴全 敬上',
+    '廍子里大小事社群 敬上',
   ].join('\n') });
 SCHEDULED_BROADCASTS.push({ id: 'lawyer-wedthu-open-1014', at: '2026-10-14T18:20:00+08:00', title: '免費律師諮詢｜週三、週四開放預約',
   text: [
@@ -5982,7 +5983,7 @@ SCHEDULED_BROADCASTS.push({ id: 'repair-open-announce-1014', at: '2026-10-14T16:
     '📍 每一件的處理進度都公開在網站（不會公開您的姓名、電話）：',
     REPAIR_PAGE_URL,
     '',
-    '里長參選人莊晴全 敬上',
+    '廍子里大小事社群 敬上',
   ].join('\n'),
   button: { text: '路燈、雜草、樹木、坑洞、水溝，拍照填地點就能報修 👇', label: '立即報修', page: 'repair' } });
 // 里長 10/14：「測試完成了，開放快速報修」（黃健豪、賴順仁服務處窗口已綁定並測試過）
@@ -6232,7 +6233,7 @@ SCHEDULED_BROADCASTS.push({ id: 'mgmt-recs-1013', at: '2026-10-13T23:45:00+08:00
     "",
     "推薦次數是大概的；有些店可能已經搬家或收掉，有發現的請在群組說一聲。",
     "",
-    "里長參選人莊晴全 敬上",
+    "廍子里大小事社群 敬上",
   ].join('\n') });
 SCHEDULED_BROADCASTS.push(
   { id: 'cosplay-ok-1008-2020', at: '2026-10-09T00:50:00+08:00', title: '變裝大賽報名成功通知', silent: true,
@@ -6262,7 +6263,7 @@ SCHEDULED_BROADCASTS.push({ id: 'unpaid-all-1009', at: '2026-10-09T12:45:00+08:0
     '📋 想確認自己有沒有繳費：在這裡輸入「查詢報名 姓名 電話」（報名時填的姓名與電話）',
     '已經繳費的朋友請忽略這則訊息，謝謝！',
     '',
-    '里長參選人莊晴全 敬上',
+    '廍子里大小事社群 敬上',
   ].join('\n') });
 // 10/11 再次通知未繳費者（里長指示）：未繳費將取消報名並開放名額。LINE 先發，11:30 寄 Email、產生新簡訊名單
 SCHEDULED_BROADCASTS.push({ id: 'unpaid-1011', at: '2026-10-11T11:00:00+08:00', title: '繳費提醒（未繳將取消並開放名額）', kind: 'unpaid',
@@ -6290,7 +6291,7 @@ SCHEDULED_BROADCASTS.push({ id: 'relink2-1012', at: '2026-10-12T21:10:00+08:00',
     '💰 繳費期限 10/15（四），各社區櫃台 24 小時都可以繳。',
     '已經收到回覆的朋友請忽略，謝謝！',
     '',
-    '里長參選人莊晴全 敬上',
+    '廍子里大小事社群 敬上',
   ].join('\n') });
 // 里長 10/12 問剩下多少訊息額度：部署後馬上用 LINE 回報一次（只發給里長）
 SCHEDULED_BROADCASTS.push({ id: 'quota-1012', at: '2026-10-12T00:30:00+08:00', title: '訊息額度', kind: 'quota' });
@@ -6316,7 +6317,7 @@ SCHEDULED_BROADCASTS.push({ id: 'relink-1012', at: '2026-10-12T12:05:00+08:00', 
     '💰 繳費期限 10/15（四），各社區櫃台 24 小時都可以繳。',
     '已經收到過回覆的朋友請忽略這則訊息，謝謝！',
     '',
-    '里長參選人莊晴全 敬上',
+    '廍子里大小事社群 敬上',
   ].join('\n') });
 // 繳費截止隔天（10/16）早上 9 點：整理還沒繳費的名單（試算表）並用 LINE 傳連結給里長。（原訂 10/13，繳費延到 10/15 後改期）
 // 10/16 起報名的（晚報名）活動當天繳、不算逾期：名單另列一類，通知裡和逾期未繳分開算（見 makeUnpaidList_）
@@ -6463,7 +6464,7 @@ function openSpotsText_() {
   if (lines.length <= 2) return '';
   lines.push('📅 線上報名到 10/16(五) 23:59，10/17 起陀螺賽、變裝大賽名額沒滿的改填現場報名表（DIY 不開放現場報名）',
     '💰 10/15(四) 以前報名的，請在 10/15 前到社區櫃台繳費（24 小時都可以繳）；10/16 起報名的，活動當天報到時現場繳',
-    '', '里長參選人莊晴全 敬上');
+    '', '廍子里大小事社群 敬上');
   return lines.join('\n');
 }
 
@@ -6550,7 +6551,7 @@ function allPromoted_(rows) {
 function unpaidReminderText_(rows, head) {
   return [head || '📢 繳費提醒｜北屯鬧起來', '您好！您報名的活動還沒有完成繳費：'].concat(unpaidBlockLines_(rows), [''],
     overdueWarnLines_(rows),
-    ['✅ 已經繳了嗎？櫃台登記後約 10 分鐘會更新，輸入「查詢報名」可以確認。', '有問題請直接在這裡留言 🙏', '', '里長參選人莊晴全 敬上'])
+    ['✅ 已經繳了嗎？櫃台登記後約 10 分鐘會更新，輸入「查詢報名」可以確認。', '有問題請直接在這裡留言 🙏', '', '廍子里大小事社群 敬上'])
     .join('\n').slice(0, 4900);
 }
 
@@ -6701,7 +6702,7 @@ function paidListNoticeText_(rows, unpaidCount) {
     if (info.note) lines.push(info.note);
   });
   if (unpaidCount) lines.push('', `另有 ${unpaidCount} 筆報名還沒有繳費紀錄，請輸入「查詢報名」查看。`);
-  lines.push('', '📋 隨時查詢：在這裡輸入「查詢報名」', '🗺 活動地圖：https://ccs2024taiwan.pages.dev/map/', '', '里長參選人莊晴全 敬上');
+  lines.push('', '📋 隨時查詢：在這裡輸入「查詢報名」', '🗺 活動地圖：https://ccs2024taiwan.pages.dev/map/', '', '廍子里大小事社群 敬上');
   return lines.join('\n');
 }
 
@@ -6812,7 +6813,7 @@ function sendSessionCall_(session, head) {
       '📅 ' + where, ''];
     mine.forEach(r => lines.push(`・${signupWho_(r)}${/已繳/.test(r.繳費) ? '' : '｜報到時現場繳報名費 200 元'}`));
     const m = venueMapOf_(where);
-    lines.push('', '📺 對戰表：' + CCS_BASE + '/bracket/', m ? '🗺 ' + m.name + '：' + m.url : '', '', '里長參選人莊晴全 敬上');
+    lines.push('', '📺 對戰表：' + CCS_BASE + '/bracket/', m ? '🗺 ' + m.name + '：' + m.url : '', '', '廍子里大小事社群 敬上');
     if (!tryPush_(uid, [text_(lines.filter((x, i, a) => x !== '' || a[i - 1] !== '').join('\n').slice(0, 4900))])) return out.failed++;
     logNotice_(uid, kind, mine.map(noticeItem_).join('、').slice(0, 1000));
     out.sent++;
@@ -6874,7 +6875,7 @@ function overdueCancelText_(rows) {
   rows.slice().sort(paidSort_).forEach(r => lines.push('', `${r.活動}${r.場次梯次 ? '｜' + r.場次梯次 : ''}`, `　👤 ${signupWho_(r)}`, `　📅 ${signupWhenText_(r)}`));
   lines.push('', '還想參加的話：您原本的名額保留給活動當天現場，請在活動當天開始前到活動現場排隊、當場繳費補位，額滿為止（取消空出的名額不會再開放線上報名或現場報名表登記）。',
     '如果報名網頁上這個場次還有空位，10/16(五) 23:59 前也可以重新線上報名（活動當天報到時繳費）。',
-    '', '如果您其實已經繳費了，請直接回覆這則訊息，我們會盡快幫您確認 🙏', '', '里長參選人莊晴全 敬上');
+    '', '如果您其實已經繳費了，請直接回覆這則訊息，我們會盡快幫您確認 🙏', '', '廍子里大小事社群 敬上');
   return lines.join('\n').slice(0, 4900);
 }
 
@@ -6895,7 +6896,7 @@ function waitPriorityText_(rows) {
     '・依候補順序優先補位，補滿為止（沒有空位就沒辦法補上，敬請見諒）',
     rows.every(paid) ? '・保證金已收到，補到後不用再繳，當天參加活動就退還'
       : '・補到的當場繳保證金 100 元，當天參加活動就退還' + (rows.some(paid) ? '（已收到保證金的不用再繳）' : ''),
-    '', '📋 隨時查詢：在這裡輸入「查詢報名」', '', '里長參選人莊晴全 敬上');
+    '', '📋 隨時查詢：在這裡輸入「查詢報名」', '', '廍子里大小事社群 敬上');
   return lines.join('\n').slice(0, 4900);
 }
 
@@ -7043,7 +7044,7 @@ function eveReminderText_(day, rows, waits) {
   maps.forEach((url, name) => lines.push(`・${name}：${url}`));
   lines.push(`・活動地圖：${CCS_BASE}/map/`, '', '📋 隨時查詢：在這裡輸入「查詢報名」');
   if (rows.length) lines.push('🙏 如果不能來，請輸入「查詢報名」，或到 ' + CANCEL_URL + ' 取消報名，把名額留給現場排隊的朋友。');
-  lines.push('', '里長參選人莊晴全 敬上');
+  lines.push('', '廍子里大小事社群 敬上');
   return lines.join('\n').slice(0, 4900);
 }
 
@@ -7238,7 +7239,7 @@ function unpaidEmailBody_(rows) {
       '📱 歡迎加入官方 LINE「里長參選人莊晴全」，繳費與賽程通知都會從 LINE 發送：', 'https://line.me/R/ti/p/@401mmxpw',
       '加入後輸入「查詢報名 姓名 電話」就能隨時查詢繳費狀態。',
       '也可以在網站查詢是否報名成功：https://ccs2024taiwan.pages.dev/signup/check/', '', '活動網站：https://ccs2024taiwan.pages.dev', '',
-      '里長參選人莊晴全 敬上', '（有問題可以直接回信，或在官方 LINE 留言）']).join('\n');
+      '廍子里大小事社群 敬上', '（有問題可以直接回信，或在官方 LINE 留言）']).join('\n');
 }
 
 function sendUnpaidEmails_(targets, round, subject) {
@@ -7333,7 +7334,7 @@ function signupOkText_(uid, activity) {
   const lines = [`${activity.split(' ')[0]} ${rows[0].姓名} 您好！`, `您報名的${SIGNUP_EVENT_INFO[activity] ? SIGNUP_EVENT_INFO[activity].split('\n')[0] : activity}已報名成功 ✅`, ''];
   rows.forEach((r, i) => lines.push(`・${rows.length > 1 ? '第 ' + (i + 1) + ' 組' : '報名'}${r.編號 ? '（' + r.編號 + ' 號）' : ''}${r.同行者 ? '：' + String(r.同行者).slice(0, 60) : ''}｜保證金已收到`));
   lines.push('', ...(SIGNUP_EVENT_INFO[activity] || '活動資訊：https://ccs2024taiwan.pages.dev').split('\n').slice(SIGNUP_EVENT_INFO[activity] ? 1 : 0),
-    '📋 隨時查詢：在這裡輸入「查詢報名」', '', '里長參選人莊晴全 敬上');
+    '📋 隨時查詢：在這裡輸入「查詢報名」', '', '廍子里大小事社群 敬上');
   return lines.join('\n');
 }
 
@@ -8172,7 +8173,7 @@ function buildSignupReport_() {
     '',
     REPORT_GREETINGS[Math.floor(Date.now() / 864e5) % REPORT_GREETINGS.length],
     '',
-    '里長參選人莊晴全 敬上');
+    '廍子里大小事社群 敬上');
   return lines.filter((l, i, a) => !(l === '' && a[i - 1] === '')).join('\n');
 }
 
