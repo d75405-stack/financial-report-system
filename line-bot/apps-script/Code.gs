@@ -3820,6 +3820,49 @@ function announceMessages_(member) {
   return [text_(ANNOUNCE_TEXT)];
 }
 
+// 補回用的功能說明（里長 11/30「重新給公告說明」；舊的「說明」回覆還有萬聖節活動和參選人署名，不拿來補）
+const CATCHUP_HELP_TEXT = [
+  '📋 在官方 LINE 可以直接輸入：',
+  '・公告：快速報修、法律諮詢、特約商店',
+  '・報修：路燈、水溝、坑洞、雜草（可以附照片和定位）',
+  '・律師諮詢：免費律師諮詢介紹與預約',
+  '・我的預約：看自己的律師諮詢預約',
+  '・垃圾車：廍子里垃圾車今天幾點來（加路名更準，例：垃圾車 太和三街）',
+].join('\n');
+
+/**
+ * 里長 11/30：「11/27、28 因選舉沒有回覆的，都回覆一下公告內容」。
+ * 暫停自動回覆那段時間（QUIET_FROM–QUIET_TO）傳過訊息、加好友的里民，各私訊一次：問候＋最新公告（問過「說明」、新加好友的再加功能說明）。
+ * 里長、管理員、報修窗口那段時間照常有回覆，不補；之後封鎖的不傳。回傳給里長看的結果（含名單和他們傳的話，之後要個別回的看得到）。
+ */
+function quietCatchup_() {
+  const f = s => Utilities.formatDate(new Date(s), TZ, 'yyyy-MM-dd HH:mm');
+  const from = f(QUIET_FROM), to = f(QUIET_TO);
+  const inWin = x => x.userId && String(x.at) >= from && String(x.at) < to;
+  const msgs = readAll_('未回覆訊息').filter(inWin);
+  const friends = readAll_('好友紀錄');
+  const joined = friends.filter(x => inWin(x) && x.event === '加入').map(x => x.userId);
+  const blocked = uid => { const l = friends.filter(x => x.userId === uid); return l.length && l[l.length - 1].event === '封鎖'; };
+  const uids = msgs.map(x => x.userId).concat(joined).filter((u, i, a) => a.indexOf(u) === i)
+    .filter(u => !isOwnerUser_(u) && !repairWindowOf_(u) && !blocked(u));
+  if (!uids.length) return '📮 選舉期間（11/27 21:00–11/28）沒有需要補回的訊息。';
+  const q = messageQuota_();
+  if (q && q.type === 'limited' && q.limit - q.used < uids.length) return `⚠️ 選舉期間沒回的 ${uids.length} 位還沒補回：LINE 本月額度只剩 ${Math.max(0, q.limit - q.used)} 則。`;
+  const ok = [], bad = [];
+  uids.forEach(u => {
+    const said = msgs.filter(x => x.userId === u).map(x => String(x.text || '').trim()).filter(Boolean);
+    const isNew = joined.indexOf(u) >= 0;
+    const askHelp = isNew || said.some(t => /^(說明|選單|help)$/i.test(t));
+    const hi = (isNew ? '感謝加入廍子里大小事官方 LINE' + (said.length ? '，也謝謝您的訊息！' : '！') : '您好，謝謝您的訊息！') +
+      '\n11/27–11/28 選舉期間，官方 LINE 暫停自動回覆，現在補上，讓您久等了 🙏';
+    const out = [text_(hi), text_(ANNOUNCE_TEXT)].concat(askHelp ? [text_(CATCHUP_HELP_TEXT)] : []);
+    const name = lineDisplayName_(u) || (msgs.find(x => x.userId === u && x.displayName) || {}).displayName || '（沒有名字）';
+    (push_(u, out) ? ok : bad).push('・' + name + (isNew ? '（新加好友）' : '') + (said.length ? '：' + said.join('／').slice(0, 60) : ''));
+  });
+  return [`📮 選舉期間沒自動回覆的，已補傳「最新公告」給 ${ok.length} 位` + (bad.length ? `，${bad.length} 位沒傳出（可能已封鎖）` : '') + '。',
+    '他們傳的話如果需要個別回覆，請在官方帳號聊天室回：', ok.join('\n')].concat(bad.length ? ['', '沒傳出：', bad.join('\n')] : []).join('\n').slice(0, 4800);
+}
+
 // 舊版（萬聖節活動＋律師＋「公告」工作表的最新 5 則），11/27 起不用；留著之後要恢復時參考
 function announceMessagesOld_(member) {
   const messages = [];
@@ -5743,6 +5786,8 @@ const CAMPAIGN_FULL_TEXT_ = [
   '🌆 傍晚定點路線：17:55 軍福十三路375號 →（空檔吃晚餐）→ 18:50–19:05 大坑圓環（停最久、人最多）→ 19:18 廍子巷86之5號 → 19:25 太順二街62號，大坑圓環以後跟著同一台垃圾車走',
   '⏰ 站路口那幾天早上 6:30 會另外私訊當天提醒',
 ].join('\n');
+// 里長 11/30：選舉期間（11/27 21:00–11/28）沒自動回覆的，補傳最新公告（部署時就送；過了 11/30 23:00 就不送）
+SCHEDULED_BROADCASTS.push({ id: 'quiet-catchup-1130', at: '2026-11-30T15:00:00+08:00', until: '2026-11-30T23:00:00+08:00', title: '選舉期間沒回的補傳公告', kind: 'quietCatchup' });
 SCHEDULED_BROADCASTS.push({ id: 'owner-campaign-schedule-full-1117', at: '2026-11-17T14:50:00+08:00', title: '掃街・路口拜票行程完整版', kind: 'chiefDriveImages',
   driveIds: ['1VLH-3XpyRwueqQ0gcNhaVJj2zXjOe8V_', '1BLkbtbYESWapwKxeh2VMzNl-RzD2AT8z'],
   texts: [CAMPAIGN_FULL_TEXT_].concat((SCHEDULED_BROADCASTS.find(b => b.id === 'owner-campaign-schedule-1116') || {}).texts || []) });
@@ -7653,6 +7698,12 @@ function runScheduledBroadcasts() {
         });
         props.setProperty(key, 'sent ' + now_() + ' ' + String((findRepair_(b.repair) || {}).rep || '').slice(0, 80));
         try { multicast_(ownerIds_(), msgs.slice(0, 5)); } catch (err) { console.error('通知里長分派結果失敗：' + err.message); }
+        return;
+      }
+      if (b.kind === 'quietCatchup') {
+        const r = quietCatchup_();
+        props.setProperty(key, 'sent ' + now_() + ' ' + String(r).slice(0, 120));
+        notifyOwner_(r);
         return;
       }
       if (b.kind === 'chatLawyerIntro') {
