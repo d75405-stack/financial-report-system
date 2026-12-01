@@ -5787,6 +5787,8 @@ const CAMPAIGN_FULL_TEXT_ = [
   '🌆 傍晚定點路線：17:55 軍福十三路375號 →（空檔吃晚餐）→ 18:50–19:05 大坑圓環（停最久、人最多）→ 19:18 廍子巷86之5號 → 19:25 太順二街62號，大坑圓環以後跟著同一台垃圾車走',
   '⏰ 站路口那幾天早上 6:30 會另外私訊當天提醒',
 ].join('\n');
+// 里長 12/1「春節（懶人包）開放」：開放店家登記（跟里長私訊「開放春節登記」一樣），結果和邀請店家的文字私訊里長
+SCHEDULED_BROADCASTS.push({ id: 'cny-open-1201', at: '2026-12-01T09:30:00+08:00', until: '2026-12-01T12:00:00+08:00', title: '開放春節懶人包登記', kind: 'cnyOpen' });
 // 里長 11/30：選舉期間（11/27 21:00–11/28）沒自動回覆的，補傳最新公告（部署時就送；過了 11/30 23:00 就不送）
 SCHEDULED_BROADCASTS.push({ id: 'quiet-catchup-1130', at: '2026-11-30T15:00:00+08:00', until: '2026-11-30T23:00:00+08:00', title: '選舉期間沒回的補傳公告', kind: 'quietCatchup' });
 SCHEDULED_BROADCASTS.push({ id: 'owner-campaign-schedule-full-1117', at: '2026-11-17T14:50:00+08:00', title: '掃街・路口拜票行程完整版', kind: 'chiefDriveImages',
@@ -7699,6 +7701,12 @@ function runScheduledBroadcasts() {
         });
         props.setProperty(key, 'sent ' + now_() + ' ' + String((findRepair_(b.repair) || {}).rep || '').slice(0, 80));
         try { multicast_(ownerIds_(), msgs.slice(0, 5)); } catch (err) { console.error('通知里長分派結果失敗：' + err.message); }
+        return;
+      }
+      if (b.kind === 'cnyOpen') {
+        const r = cnyOwnerCommand_(['開放春節登記', '開放春節登記', '']);
+        props.setProperty(key, 'sent ' + now_() + ' ' + String(r).slice(0, 120));
+        notifyOwner_(r);
         return;
       }
       if (b.kind === 'quietCatchup') {
