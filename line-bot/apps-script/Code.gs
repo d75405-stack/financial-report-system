@@ -196,15 +196,17 @@ function beyCounterText_(text, session) {
 
 // ───────────────────────── LINE webhook ─────────────────────────
 
+// 里長 12/1：活動都結束了，加好友的歡迎訊息也改成介紹廍子里大小事
 const HELP_TEXT = [
   '點下方「服務選單」就能使用各項功能，也可以直接輸入：',
-  '・查詢報名：查看自己的活動報名與繳費狀態',
-  '・我的預約：活動報名＋法律諮詢預約',
-  '・律師諮詢：免費律師諮詢介紹與預約',
   '・公告：快速報修、法律諮詢、特約商店',
+  '・報修：路燈、水溝、坑洞、雜草（可以附照片和定位）',
+  '・律師諮詢：免費律師諮詢介紹與預約',
+  '・我的預約：看自己的律師諮詢預約',
   '・垃圾車：廍子里垃圾車今天幾點來（加路名更準，例：垃圾車 太和三街）',
   '',
-  '🎃 北屯鬧起來萬聖節活動：https://ccs2024taiwan.pages.dev',
+  '🏡 廍子里大小事：特約商家、免費律師諮詢、快速報修、在地生活資訊',
+  '👉 https://ccs2024taiwan.pages.dev/',
 ].join('\n');
 
 // 暫停自動回覆的時段（台灣時間）：里長 11/27「今天晚上 9 點都開始不自動回覆訊息，等 11/28 過後，11/29 凌晨 00:00 再開始回覆」
@@ -266,7 +268,7 @@ function handleEvent_(ev) {
 
   if (ev.type === 'follow') {
     // 回覆成功才記錄（reply token 只有 LINE 平台會發，可擋掉偽造的事件）
-    if (reply_(ev.replyToken, [text_('感謝加入里辦公處官方帳號！\n\n' + HELP_TEXT)])) logFriend_(uid, '加入');
+    if (reply_(ev.replyToken, [text_('感謝加入廍子里大小事官方 LINE！\n\n' + HELP_TEXT)])) logFriend_(uid, '加入');
     return;
   }
   if (ev.type === 'unfollow') {
@@ -2941,20 +2943,31 @@ function handleJudgeText_(ev, uid, t) {
   return false;
 }
 
+// 里長 12/1：「說明」改為介紹廍子里大小事（萬聖節活動都結束了，拿掉查詢報名、北屯鬧起來）
 const PRIVATE_CANNED_DEFAULT = [
   '您好，感謝您的訊息！🙏',
   '您的留言我們都會看到，將由專人盡快回覆您。',
   '',
-  '📋 查詢自己的報名與繳費狀態：輸入「查詢報名」',
-  '北屯鬧起來活動資訊：https://ccs2024taiwan.pages.dev',
+  '🏡 廍子里大小事：互助・共榮・互利',
+  '廍子里的在地生活資訊，一次看：',
+  '・🛍 特約商家：到店出示就有優惠',
+  '・⚖️ 免費律師諮詢：律師 1 對 1、絕對隱私',
+  '・🔧 快速報修：路燈、水溝、坑洞、雜草，拍照就能報修',
+  '・🚛 垃圾車幾點來、🧧 春節商家懶人包、每月活動',
+  '👉 https://ccs2024taiwan.pages.dev/',
+  '',
+  '📋 可以直接輸入：公告、報修、律師諮詢、垃圾車',
   '',
   '廍子里大小事社群 敬上',
 ].join('\n');
 
 /** 私訊時回覆的罐頭訊息，可在試算表選單「修改私訊罐頭訊息」更改。 */
 // 里長 11/30：署名「里長參選人莊晴全 敬上」改為「廍子里大小事社群 敬上」（試算表選單改過的罐頭訊息也一起換）
+// 試算表選單改過的罐頭訊息還是舊的活動版（有「北屯鬧起來」）就不用，改回上面的介紹
 function privateCannedText_() {
-  return String(prop_('PRIVATE_CANNED_TEXT') || PRIVATE_CANNED_DEFAULT).split('里長參選人莊晴全 敬上').join('廍子里大小事社群 敬上');
+  const custom = prop_('PRIVATE_CANNED_TEXT');
+  const t = custom && !/北屯鬧起來/.test(custom) ? custom : PRIVATE_CANNED_DEFAULT;
+  return String(t).split('里長參選人莊晴全 敬上').join('廍子里大小事社群 敬上');
 }
 
 function editCannedText() {
