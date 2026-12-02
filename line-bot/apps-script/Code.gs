@@ -397,6 +397,14 @@ function handleEvent_(ev) {
     return;
   }
 
+  // 里長幫里民取消律師諮詢（里長 12/2：里民來電要取消）：「取消預約 姓名」取消這週的、「取消預約 姓名 全部」取消之後全部的
+  if ((m = t.match(OWNER_CANCEL_RE)) && isOwnerUser_(uid)) {
+    const r = ownerCancelPick_(m[1], !!m[2]);
+    // 先回覆成功才取消：reply token 只有 LINE 平台會發，偽造的 webhook 回覆會失敗，不會動到預約
+    if (reply_(ev.replyToken, [text_(ownerCancelText_(m[1], !!m[2], r))]) && r.pick.length) ownerCancelDo_(r.pick);
+    return;
+  }
+
   // 律師諮詢截止後的出席確認：里民按「✅ 會出席」「❌ 不能來了」（里長 11/2）
   if ((m = t.match(LAWYER_CONFIRM_RE))) {
     reply_(ev.replyToken, [text_(lawyerConfirmReply_(uid, m[1], m[2]))]);
@@ -9458,6 +9466,45 @@ function lawyerCutoffCheck_() {
     if (o) notifyOwner_(o);
     props.setProperty(key, 'sent ' + now_() + ` 問了 ${asked} 位`);
   });
+}
+
+// ── 里長幫里民取消律師諮詢（只有里長／管理員私訊能用）──
+// 算工作人員代為取消：不算里民自己取消的次數（申請又取消滿 3 次的規定）；律師照常收到取消通知
+const OWNER_CANCEL_RE = /^取消預約\s+([^\sB\d0-9][^\s]{0,14})(?:\s+(全部))?$/;
+/** 這個姓名還沒到的「已預約」：all=false 只取這週（今天到週日）。 */
+function ownerCancelPick_(name, all) {
+  const slots = indexBy_(readAll_('律師時段'), 'slotId');
+  const today = ymdAfter_(0), wd = new Date(Date.now() + 8 * 36e5).getUTCDay();
+  const sunday = ymdAfter_((7 - wd) % 7);
+  const key = String(name).replace(/\s+/g, '');
+  const at = b => slots[b.slotId].date + ' ' + slots[b.slotId].start;
+  const mine = readAll_('諮詢預約').filter(b => b.status === '已預約' && String(b.name || '').replace(/\s+/g, '') === key &&
+    slots[b.slotId] && slots[b.slotId].date >= today).sort((a, b) => at(a).localeCompare(at(b)));
+  const pick = all ? mine : mine.filter(b => slots[b.slotId].date <= sunday);
+  return { pick, rest: mine.filter(b => pick.indexOf(b) < 0), slots };
+}
+function ownerCancelText_(name, all, r) {
+  const line = b => slotLabel_(r.slots[b.slotId]).split('\n')[0];
+  const more = r.rest.length ? '\n\n下週以後還有 ' + r.rest.length + ' 筆' + (r.pick.length ? '沒有取消' : '') + '：\n' + r.rest.map(line).join('\n') +
+    '\n也要取消的話，請輸入「取消預約 ' + name + ' 全部」' : '';
+  if (!r.pick.length) return '找不到「' + name + '」' + (all ? '還沒到' : '這週') + '的律師諮詢預約（姓名要跟預約時填的一樣）。' + more;
+  return '✅ 已幫「' + name + '」取消' + (all ? '之後全部' : '這週') + ' ' + r.pick.length + ' 筆律師諮詢預約：\n' + r.pick.map(line).join('\n') +
+    '\n\n律師會收到取消通知。這是工作人員代為取消，不算他自己取消的次數。' + more;
+}
+function ownerCancelDo_(pick) {
+  try {
+    withLock_(() => {
+      ensureBookingHeader_();
+      pick.forEach(b => {
+        const cur = readAll_('諮詢預約').find(x => x.id === b.id);
+        if (!cur || cur.status !== '已預約') return;
+        update_('諮詢預約', cur._row, { status: '已取消', confirm: '工作人員取消（本人來電） ' + now_() });
+        notifyBookingCancelled_(cur, '本人來電，工作人員取消');
+      });
+    });
+  } catch (err) {
+    notifyOwner_('⚠️ 剛剛的「取消預約」沒有完成：' + err.message + '\n請再輸入一次，或到管理後台取消。');
+  }
 }
 
 /** 里民按「確認出席」「不能出席」的回覆。 */
