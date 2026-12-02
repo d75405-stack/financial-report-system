@@ -5115,7 +5115,15 @@ function waterAskWeb_(q) {
   const n = Number(cache.get(k) || 0);
   if (n >= 30) return { ok: false, error: '查詢太多次了，請稍後再試' };
   cache.put(k, String(n + 1), 3600);
-  return { ok: true, text: waterAnswerText_(waterQuestion_(t) ? t : '停水 ' + t) };
+  // 地圖回了什麼（只有地名、狀態，給維護的人對照）
+  let map = null;
+  try {
+    const place = waterPlace_(waterQuestion_(t) ? t : '停水 ' + t);
+    const r = place ? Maps.newGeocoder().setRegion('tw').setLanguage('zh-TW').geocode(/^..[市縣]/.test(place) ? place : '臺中市' + place) : null;
+    map = r ? { status: r.status, n: (r.results || []).length, addr: r.results && r.results[0] && r.results[0].formatted_address,
+      types: r.results && r.results[0] && r.results[0].types, country: r.results && r.results[0] && (r.results[0].address_components || []).filter(c => (c.types || []).indexOf('country') >= 0) } : null;
+  } catch (err) { map = { error: String(err.message || err).slice(0, 200) }; }
+  return { ok: true, text: waterAnswerText_(waterQuestion_(t) ? t : '停水 ' + t), map };
 }
 
 /** 網站 /water/（doGet action=waterWeb）：只有台水公開的資料。 */
