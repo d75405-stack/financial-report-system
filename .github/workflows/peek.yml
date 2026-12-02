@@ -6,7 +6,7 @@ on:
       action:
         description: 公開查詢
         type: choice
-        options: [garbage, garbageText, garbageWeb, siteGarbage, siteInfo, osmRoads, siteRepairs, cecPages, rawFetch, buziVotes, cecDb]
+        options: [garbage, garbageText, garbageWeb, siteGarbage, siteInfo, osmRoads, siteRepairs, cecPages, rawFetch, buziVotes, cecDb, buziGrid]
         default: garbage
       q:
         description: 關鍵字（選填）
@@ -309,6 +309,40 @@ jobs:
                   rows = [d for d in dicts(j) if 'tbox_no' in d and str(d.get('dept_code')) == codes[3] and str(d.get('li_code')) == codes[4]]
                   print(f'\n==== {kind} 投開票所層級：{len(rows)} 筆')
                   for d in rows[:120]: show(d)
+          PY
+            exit 0
+          fi
+          if [ "$ACTION" = "buziGrid" ]; then
+            # OpenStreetMap 公開地圖：廍子里的里界，印出里界外框和里內的格點（停水範圍比對用）
+            python3 - <<'PY'
+          import json, urllib.request, urllib.parse, time
+          EPS = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter', 'https://overpass.private.coffee/api/interpreter']
+          def ov(q):
+              d = urllib.parse.urlencode({'data': q}).encode(); last = None
+              for k in range(6):
+                  try: return json.load(urllib.request.urlopen(urllib.request.Request(EPS[k % 3], data=d, headers={'User-Agent': 'buzi-peek/1.0'}), timeout=180))
+                  except Exception as e: last = e; time.sleep(5)
+              raise last
+          rel = ov('[out:json][timeout:90];rel["boundary"="administrative"]["name"="廍子里"];out geom;')
+          segs = []
+          for r in rel.get('elements', []):
+              for m in r.get('members', []):
+                  if m.get('type') == 'way' and m.get('role') in ('outer', '') and m.get('geometry'):
+                      pl = [(g['lat'], g['lon']) for g in m['geometry']]; segs += list(zip(pl, pl[1:]))
+          def inside(lat, lon):
+              c = False
+              for (y1, x1), (y2, x2) in segs:
+                  if (y1 > lat) != (y2 > lat) and lon < (x2 - x1) * (lat - y1) / (y2 - y1) + x1: c = not c
+              return c
+          lats = [p[0] for s_ in segs for p in s_]; lons = [p[1] for s_ in segs for p in s_]
+          print('bbox', min(lats), min(lons), max(lats), max(lons), 'segs', len(segs))
+          pts = []
+          n = 12
+          for i in range(n + 1):
+              for j in range(n + 1):
+                  la = min(lats) + (max(lats) - min(lats)) * i / n; lo = min(lons) + (max(lons) - min(lons)) * j / n
+                  if inside(la, lo): pts.append((round(la, 5), round(lo, 5)))
+          print('grid', len(pts)); print(json.dumps(pts))
           PY
             exit 0
           fi
