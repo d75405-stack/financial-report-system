@@ -6200,6 +6200,39 @@ SCHEDULED_BROADCASTS.push({ id: 'mgmt-cny-open-1201', at: '2026-12-01T09:45:00+0
 // 里長 11/30：選舉期間（11/27 21:00–11/28）沒自動回覆的，補傳最新公告（部署時就送；過了 11/30 23:00 就不送）
 // 里長 12/2「若有停水公告也要發到管理群」：12/15–16 那筆（WATER_KNOWN，每小時檢查不會再發）部署時補發一次到管理群
 SCHEDULED_BROADCASTS.push({ id: 'water-1215-mgmt', at: '2026-12-02T12:50:00+08:00', until: '2026-12-02T21:00:00+08:00', title: '12/15 停水公告（管理群）', kind: 'waterNotice', no: '202612020045' });
+// 里長 12/2「發到管理群、律師群讓大家知道新規則」：律師諮詢每人限 1 次、申請又取消滿 3 次就不能再申請
+const LAWYER_RULE_MGMT_TEXT = [
+  '📢 免費律師諮詢｜預約新規則（12/2 起）',
+  '',
+  '為了讓更多里民都能用到免費律師諮詢，預約規則調整如下：',
+  '1️⃣ 每人限申請 1 次：同一個 LINE 帳號或同一支電話都算同一人，已經預約或諮詢過的就不能再申請',
+  '2️⃣ 取消可以重新申請：里民本人取消後，可以再預約',
+  '3️⃣ 申請又取消滿 3 次，就不能再申請了',
+  '（律師或工作人員取消、幫忙改時段的，不算在里民的次數裡）',
+  '',
+  '系統預約時會自動檢查，里民在預約頁就會看到說明；每次取消也會提醒目前取消了幾次。',
+  '之前已經排好的預約照常進行。有里民反映被擋下、需要例外處理的，請告訴里長。',
+  '',
+  '⏱ 每次 30 分鐘，需提前 7 天預約（不開放當天預約）',
+  '👉 預約：官方 LINE 輸入「律師諮詢」',
+  '',
+  '廍子里大小事社群 敬上',
+].join('\n');
+const LAWYER_RULE_LAWYER_TEXT = [
+  '各位律師好 🙏',
+  '免費律師諮詢的預約規則從今天（12/2）起調整：',
+  '',
+  '1️⃣ 每位里民限申請 1 次（同一個 LINE 帳號或同一支電話算同一人），已經預約或諮詢過的不能再申請',
+  '2️⃣ 里民本人取消後可以重新申請，但申請又取消滿 3 次就不能再申請',
+  '3️⃣ 律師或工作人員取消、改時段的，不算在里民的次數裡',
+  '',
+  '系統預約時會自動檢查，不需要各位律師另外處理；之前已經排好的預約都照常進行。',
+  '謝謝各位律師的協助！',
+  '',
+  '廍子里大小事社群 敬上',
+].join('\n');
+SCHEDULED_BROADCASTS.push({ id: 'lawyer-rule-mgmt-1202', at: '2026-12-02T14:40:00+08:00', until: '2026-12-02T20:00:00+08:00', title: '律師諮詢新規則（管理群）', kind: 'mgmtGroup', text: LAWYER_RULE_MGMT_TEXT });
+SCHEDULED_BROADCASTS.push({ id: 'lawyer-rule-lawyers-1202', at: '2026-12-02T14:40:00+08:00', until: '2026-12-02T20:00:00+08:00', title: '律師諮詢新規則（律師群組）', kind: 'lawyerGroup', text: LAWYER_RULE_LAWYER_TEXT });
 SCHEDULED_BROADCASTS.push({ id: 'quiet-catchup-1130', at: '2026-11-30T15:00:00+08:00', until: '2026-11-30T23:00:00+08:00', title: '選舉期間沒回的補傳公告', kind: 'quietCatchup' });
 SCHEDULED_BROADCASTS.push({ id: 'owner-campaign-schedule-full-1117', at: '2026-11-17T14:50:00+08:00', title: '掃街・路口拜票行程完整版', kind: 'chiefDriveImages',
   driveIds: ['1VLH-3XpyRwueqQ0gcNhaVJj2zXjOe8V_', '1BLkbtbYESWapwKxeh2VMzNl-RzD2AT8z'],
@@ -8404,6 +8437,18 @@ function runScheduledBroadcasts() {
         if (!c) { props.setProperty(key, 'skipped ' + now_() + ' 找不到這筆停水'); return; }
         waterNotify_(c, 'new');
         props.setProperty(key, 'sent ' + now_());
+        return;
+      }
+      if (b.kind === 'lawyerGroup') {
+        // 發到律師群組（群組 ID 在指令碼屬性 LAWYER_GROUP_ID，程式裡不放）
+        if (!prop_('LAWYER_GROUP_ID')) {
+          props.setProperty(key, 'skipped ' + now_() + ' 找不到律師群組');
+          notifyOwner_(`⚠️「${b.title}」沒有發出：找不到律師群組。`);
+          return;
+        }
+        if (!notifyLawyerGroup_(b.text)) throw new Error('律師群組推播失敗');
+        props.setProperty(key, 'sent ' + now_());
+        notifyOwner_(`✅ 已在律師群組發布「${b.title}」`);
         return;
       }
       if (b.kind === 'mgmtGroup') {
