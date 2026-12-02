@@ -397,6 +397,22 @@ function handleEvent_(ev) {
     return;
   }
 
+  // 里長 12/2「有人私訊要取消法律諮詢嗎」：最近 14 天私訊提到取消的人，和他們的律師諮詢預約現在怎樣了
+  if (CANCEL_ASK_RE.test(t) && isOwnerUser_(uid)) {
+    reply_(ev.replyToken, [text_(cancelAsksText_(14))]);
+    return;
+  }
+  // 里長用預約編號幫里民取消（「查取消」列出來的編號）：取消預約 B…（不是自己的預約才走這裡）
+  if ((m = t.match(/^取消預約\s*(B\d{10,})$/)) && isOwnerUser_(uid)) {
+    const b = readAll_('諮詢預約').find(x => x.id === m[1]);
+    if (b && b.userId !== uid) {
+      const s = indexBy_(readAll_('律師時段'), 'slotId')[b.slotId] || {};
+      if (b.status !== '已預約') { reply_(ev.replyToken, [text_('這筆預約現在是「' + b.status + '」，不用再取消。')]); return; }
+      if (reply_(ev.replyToken, [text_('✅ 已幫 ' + maskName_(b.name) + ' 取消律師諮詢：\n' + slotLabel_(s).split('\n')[0] +
+        '\n\n律師會收到取消通知。這是工作人員代為取消，不算他自己取消的次數。記得在 LINE 回覆他一聲喔。')])) ownerCancelDo_([b], '本人私訊');
+      return;
+    }
+  }
   // 里長幫里民取消律師諮詢（里長 12/2：里民來電要取消）：「取消預約 姓名」取消這週的、「取消預約 姓名 全部」取消之後全部的
   if ((m = t.match(OWNER_CANCEL_RE)) && isOwnerUser_(uid)) {
     const r = ownerCancelPick_(m[1], !!m[2]);
@@ -6257,6 +6273,8 @@ SCHEDULED_BROADCASTS.push({ id: 'lawyer-rule-all-1202', at: '2026-12-02T14:45:00
     '廍子里大小事社群 敬上',
   ].join('\n'),
   button: { text: '免費律師諮詢，選時段預約 👇', label: '立即預約', page: 'booking' } });
+// 里長 12/2「有人私訊要取消法律諮詢嗎」：現在的名單先傳給里長一次（之後私訊輸入「查取消」隨時查）
+SCHEDULED_BROADCASTS.push({ id: 'cancel-asks-1202', at: '2026-12-02T20:55:00+08:00', until: '2026-12-02T23:30:00+08:00', title: '私訊要取消的名單（里長）', kind: 'cancelAsks' });
 SCHEDULED_BROADCASTS.push({ id: 'quiet-catchup-1130', at: '2026-11-30T15:00:00+08:00', until: '2026-11-30T23:00:00+08:00', title: '選舉期間沒回的補傳公告', kind: 'quietCatchup' });
 SCHEDULED_BROADCASTS.push({ id: 'owner-campaign-schedule-full-1117', at: '2026-11-17T14:50:00+08:00', title: '掃街・路口拜票行程完整版', kind: 'chiefDriveImages',
   driveIds: ['1VLH-3XpyRwueqQ0gcNhaVJj2zXjOe8V_', '1BLkbtbYESWapwKxeh2VMzNl-RzD2AT8z'],
@@ -8352,6 +8370,11 @@ function runScheduledBroadcasts() {
         try { append_('系統紀錄', { at: now_(), what: b.title, result: r }); } catch (_) { /* 記錄失敗不影響 */ }
         return;
       }
+      if (b.kind === 'cancelAsks') {
+        props.setProperty(key, 'sent ' + now_());
+        notifyOwner_(cancelAsksText_(14) + '\n\n之後在官方 LINE 私訊輸入「查取消」就能隨時查。');
+        return;
+      }
       if (b.kind === 'lawyerGroup') {
         // 發到律師群組（「全全 設為律師群組」設定的那個群組）
         if (!notifyLawyerGroup_(b.text)) {
@@ -8461,18 +8484,6 @@ function runScheduledBroadcasts() {
         if (!c) { props.setProperty(key, 'skipped ' + now_() + ' 找不到這筆停水'); return; }
         waterNotify_(c, 'new');
         props.setProperty(key, 'sent ' + now_());
-        return;
-      }
-      if (b.kind === 'lawyerGroup') {
-        // 發到律師群組（群組 ID 在指令碼屬性 LAWYER_GROUP_ID，程式裡不放）
-        if (!prop_('LAWYER_GROUP_ID')) {
-          props.setProperty(key, 'skipped ' + now_() + ' 找不到律師群組');
-          notifyOwner_(`⚠️「${b.title}」沒有發出：找不到律師群組。`);
-          return;
-        }
-        if (!notifyLawyerGroup_(b.text)) throw new Error('律師群組推播失敗');
-        props.setProperty(key, 'sent ' + now_());
-        notifyOwner_(`✅ 已在律師群組發布「${b.title}」`);
         return;
       }
       if (b.kind === 'mgmtGroup') {
@@ -9491,20 +9502,54 @@ function ownerCancelText_(name, all, r) {
   return '✅ 已幫「' + name + '」取消' + (all ? '之後全部' : '這週') + ' ' + r.pick.length + ' 筆律師諮詢預約：\n' + r.pick.map(line).join('\n') +
     '\n\n律師會收到取消通知。這是工作人員代為取消，不算他自己取消的次數。' + more;
 }
-function ownerCancelDo_(pick) {
+function ownerCancelDo_(pick, why) {
+  const w = why || '本人來電';
   try {
     withLock_(() => {
       ensureBookingHeader_();
       pick.forEach(b => {
         const cur = readAll_('諮詢預約').find(x => x.id === b.id);
         if (!cur || cur.status !== '已預約') return;
-        update_('諮詢預約', cur._row, { status: '已取消', confirm: '工作人員取消（本人來電） ' + now_() });
-        notifyBookingCancelled_(cur, '本人來電，工作人員取消');
+        update_('諮詢預約', cur._row, { status: '已取消', confirm: '工作人員取消（' + w + '） ' + now_() });
+        notifyBookingCancelled_(cur, w + '，工作人員取消');
       });
     });
   } catch (err) {
     notifyOwner_('⚠️ 剛剛的「取消預約」沒有完成：' + err.message + '\n請再輸入一次，或到管理後台取消。');
   }
+}
+
+/**
+ * 「查取消」：最近 days 天私訊提到取消（私訊關注；繳費相關的不算）的里民，每人列最後一則訊息和他的律師諮詢預約：
+ * 還在的附預約編號（里長輸入「取消預約 編號」就能幫他取消）、之後取消掉的標 ✅。預約姓名照隱私規定遮住。
+ */
+const CANCEL_ASK_RE = /^(查取消|取消名單|誰要取消|有人要取消嗎?|要取消的人)$/;
+function cancelAsksText_(days) {
+  const since = Utilities.formatDate(new Date(Date.now() - days * 864e5), TZ, 'yyyy-MM-dd HH:mm');
+  const rows = readAll_('私訊關注').filter(r => r.userId && String(r.at) >= since && !/繳費/.test(String(r.keyword || '')));
+  if (!rows.length) return '📭 最近 ' + days + ' 天沒有里民私訊提到取消。';
+  const slots = indexBy_(readAll_('律師時段'), 'slotId'), today = ymdAfter_(0);
+  const bookings = readAll_('諮詢預約');
+  const byUser = {};
+  rows.forEach(r => { (byUser[r.userId] = byUser[r.userId] || []).push(r); });
+  const lastAt = u => String(byUser[u][byUser[u].length - 1].at);
+  const users = Object.keys(byUser).sort((a, b) => lastAt(b).localeCompare(lastAt(a)));
+  const label = b => slotLabel_(slots[b.slotId]).split('\n')[0].replace(/^🗓 /, '');
+  let open = 0;
+  const parts = users.slice(0, 10).map(u => {
+    const list = byUser[u], last = list[list.length - 1], first = list[0];
+    const mine = bookings.filter(b => b.userId === u && slots[b.slotId]);
+    const lines = ['👤 ' + (last.displayName || '（LINE 名稱不明）') + '｜' + String(last.at).slice(5, 16) + (list.length > 1 ? '（傳了 ' + list.length + ' 則）' : ''),
+      '💬 ' + String(last.text || '').replace(/\s+/g, ' ').slice(0, 80)];
+    const live = mine.filter(b => b.status === '已預約' && slots[b.slotId].date >= today);
+    const done = mine.filter(b => b.status === '已取消' && (String(b.confirm || '').match(/\d{4}-\d{2}-\d{2} \d{2}:\d{2}/) || [''])[0] >= String(first.at).slice(0, 16));
+    live.forEach(b => { open++; lines.push('⏳ 預約還在：' + label(b) + '（' + maskName_(b.name) + '）', '　要幫他取消請輸入：取消預約 ' + b.id); });
+    done.forEach(b => lines.push('✅ 已取消：' + label(b)));
+    if (!live.length && !done.length) lines.push(mine.length ? '（沒有還沒到的律師諮詢預約）' : '（沒有律師諮詢預約）');
+    return lines.join('\n');
+  });
+  return ['🔔 最近 ' + days + ' 天私訊提到取消的里民：' + users.length + ' 位' + (open ? '，' + open + ' 筆律師諮詢預約還沒取消' : ''), '',
+    parts.join('\n\n')].concat(users.length > 10 ? ['', '（只列最近 10 位）'] : []).concat(['', '幫忙取消後，記得在 LINE 回覆他們一聲。']).join('\n');
 }
 
 /** 里民按「確認出席」「不能出席」的回覆。 */
@@ -10572,6 +10617,8 @@ function watchPrivateMessage_(uid, text, overdue) {
     const overdueReply = !confirm && (!!overdue || overdueReply_(uid, text));
     if (overdueReply && !keyword) keyword = '繳費（逾期取消回覆）';
     if (!confirm && !keyword) return;
+    // 里長自己的指令（查取消、取消預約 姓名／編號）不是里民要取消
+    if (keyword && (CANCEL_ASK_RE.test(text) || /^取消預約\s*\S/.test(text)) && isOwnerUser_(uid)) return;
     // Apps Script 讀不到簽章標頭；查得到 LINE 名稱代表真的是官方帳號的好友，擋掉偽造的事件
     const name = lineDisplayName_(uid);
     if (!name) return;
