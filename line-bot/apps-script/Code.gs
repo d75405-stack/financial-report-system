@@ -142,6 +142,7 @@ function doGet(e) {
   // 垃圾車回答長什麼樣子（跟官方 LINE 回的一樣，只有政府公開資料）：給維護的人對照
   // 網站 /water/（停水通知）：台水停水查詢的公開資料，只留會影響廍子里的
   if (p.action === 'waterWeb') return json_(waterWeb_());
+  if (p.action === 'waterAsk') return json_(waterAskWeb_(p.q));
   if (p.action === 'garbageText') return json_({ ok: true, text: garbageAnswerText_(String(p.q || '垃圾車幾點來')) });
   // 部署完成時 GitHub Actions 會打一次這個網址，讓已到時間的預約推播馬上發出、律師資料馬上更新
   ensureLawyers_();
@@ -206,7 +207,7 @@ const HELP_TEXT = [
   '・律師諮詢：免費律師諮詢介紹與預約',
   '・我的預約：看自己的律師諮詢預約',
   '・垃圾車：廍子里垃圾車今天幾點來（加路名更準，例：垃圾車 太和三街）',
-  '・停水：廍子里最近有沒有停水（台水公告，小幫手每小時看一次）',
+  '・停水：廍子里最近有沒有停水（台水公告）；查其他地方打「停水 路名」，例：停水 太原路三段',
   '',
   '🏡 廍子里大小事：特約商家、免費律師諮詢、快速報修、在地生活資訊',
   '👉 https://ccs2024taiwan.pages.dev/',
@@ -339,7 +340,7 @@ function handleEvent_(ev) {
   }
   // 停水（里長 12/2）：台水公告裡會影響廍子里的停水、降壓
   if (waterQuestion_(t)) {
-    reply_(ev.replyToken, [text_(waterAnswerText_())]);
+    reply_(ev.replyToken, [text_(waterAnswerText_(t))]);
     return;
   }
 
@@ -3927,7 +3928,7 @@ function handleAssistant_(ev, uid, member, text, inGroup) {
   // 颱風停班停課：群組裡問全全也回公告圖（里長 10/22）
   if (typhoonQuestion_(q)) return reply_(ev.replyToken, typhoonMessages_());
   if (garbageQuestion_(q)) return reply_(ev.replyToken, [text_(garbageAnswerText_(q))]);
-  if (waterQuestion_(q)) return reply_(ev.replyToken, [text_(waterAnswerText_())]);
+  if (waterQuestion_(q)) return reply_(ev.replyToken, [text_(waterAnswerText_(q))]);
   const ar = autoReplyFor_(q);
   if (ar) return reply_(ev.replyToken, ar);
   // 群組裡一律當成一般里民，避免把內部資料或個資回覆到群組
@@ -4945,33 +4946,44 @@ function waterCase_(no, kind, s, e, o, type) {
   };
 }
 
-/** 重抓台水資料，找出會影響廍子里、還沒結束的停水／降壓，存起來。 */
-function waterRefresh_() {
+/** 台水停水查詢的全部案件（全台，還沒結束和之後的）。 */
+function waterFetchAll_() {
   const res = UrlFetchApp.fetch(WATER_API + '/f/case/summary', { muteHttpExceptions: true, headers: WATER_UA });
   if (res.getResponseCode() !== 200) throw new Error('台水停水資料 HTTP ' + res.getResponseCode());
   const all = JSON.parse(res.getContentText('UTF-8'));
   if (!Array.isArray(all)) throw new Error('台水停水資料格式不對');
-  const pts = BUZI_WATER_PTS.map(p => waterMerc_(p[0], p[1]));
-  const now = Date.now(), open = waterOpenData_(), byNo = {};
+  return all;
+}
+/**
+ * 範圍蓋到 pts（EPSG:3857 的點）的、還沒結束的停水／降壓；textHit(開放資料一筆) 回傳「停水」「降壓」或空字串，
+ * 給地圖沒畫到範圍、但開放資料文字有寫到的用（備援）。照開始時間排。
+ */
+function waterMatch_(all, open, pts, textHit) {
+  const now = Date.now(), byNo = {}, out = [];
   open.forEach(o => { if (o && o['案件編號']) byNo[String(o['案件編號'])] = o; });
-  const out = [];
   all.forEach(c => {
-    if (!c || !c.no || c.actualEndTime) return;
+    if (!c || !c.no || c.actualEndTime || !pts.length) return;
     const s = waterTime_(c.startDate, c.startTime), e = waterTime_(c.endDate, c.endTime);
     if (!s || !e || e.ms < now) return;
     const off = waterHits_(c.waterOffArea, pts), low = !off && waterHits_(c.pressureDownArea, pts);
     if (off || low) out.push(waterCase_(String(c.no), off ? '停水' : '降壓', s, e, byNo[String(c.no)], Number(c.type)));
   });
-  // 地圖沒畫到範圍、但開放資料文字寫到廍子里的也算（備援）
   open.forEach(o => {
     const no = String((o && o['案件編號']) || '');
-    if (!no || out.some(x => x.no === no) || !/北屯/.test(String(o['影響行政區'] || ''))) return;
-    const kind = /廍子里/.test(String(o['停水地區'] || '')) ? '停水' : /廍子里/.test(String(o['降壓地區'] || '')) ? '降壓' : '';
+    if (!no || out.some(x => x.no === no)) return;
+    const kind = textHit(o);
     const s = waterOpenTime_(o['案件日期時間']), e = waterOpenTime_(o['恢復日期時間']);
     if (kind && s && e && e.ms >= now) out.push(waterCase_(no, kind, s, e, o));
   });
-  out.sort((a, b) => a.startMs - b.startMs);
-  const data = { at: now_(), ms: now, cases: out.slice(0, 6) };
+  return out.sort((a, b) => a.startMs - b.startMs);
+}
+
+/** 重抓台水資料，找出會影響廍子里、還沒結束的停水／降壓，存起來。 */
+function waterRefresh_() {
+  const pts = BUZI_WATER_PTS.map(p => waterMerc_(p[0], p[1]));
+  const out = waterMatch_(waterFetchAll_(), waterOpenData_(), pts, o => !/北屯/.test(String(o['影響行政區'] || '')) ? ''
+    : /廍子里/.test(String(o['停水地區'] || '')) ? '停水' : /廍子里/.test(String(o['降壓地區'] || '')) ? '降壓' : '');
+  const data = { at: now_(), ms: Date.now(), cases: out.slice(0, 6) };
   try { PropertiesService.getScriptProperties().setProperty('WATER_CASES', JSON.stringify(data)); }
   catch (err) { console.error('停水資料存不下：' + err.message); }
   return data;
@@ -4995,20 +5007,25 @@ function waterWhen_(ms) {
   const t = new Date(ms + 8 * 36e5), p = n => ('0' + n).slice(-2);
   return (t.getUTCMonth() + 1) + '/' + t.getUTCDate() + '（' + '日一二三四五六'[t.getUTCDay()] + '）' + p(t.getUTCHours()) + ':' + p(t.getUTCMinutes());
 }
-/** 停水範圍很長時，只取有廍子里（或北屯區）的那一段。 */
-function waterAreaShort_(area) {
+/** 停水範圍很長時，只取有 keys（預設廍子里、北屯）的那一段。 */
+function waterAreaShort_(area, keys) {
   const a = String(area || '').replace(/[。；;]\s*$/, '');
   const parts = a.split(/(?=[(（][一二三四五六七八九十]+[)）])/);
-  const s = (parts.find(x => /廍子里/.test(x)) || parts.find(x => /北屯/.test(x)) || a).replace(/[。；;]\s*$/, '');
+  const ks = (keys && keys.length ? keys : ['廍子里', '北屯']).filter(Boolean);
+  let hit = '';
+  ks.some(k => { hit = parts.find(x => x.indexOf(k) >= 0 || x.indexOf(k.replace(/區$/, '')) >= 0 && k.length > 2) || ''; return !!hit; });
+  const s = (hit || a).replace(/[。；;]\s*$/, '');
   return s.length > 140 ? s.slice(0, 140) + '…' : s !== a ? s + '…等' : s;
 }
-function waterCaseText_(c) {
+function waterCaseText_(c, opt) {
+  opt = opt || {};
   const now = Date.now();
   const icon = c.kind === '降壓' ? '🔽 水壓降低' : '🚱 停水';
   const lines = [
     icon + (now >= c.startMs ? '（進行中）' : '') + '｜' + waterWhen_(c.startMs) + ' 起，到 ' + waterWhen_(c.endMs) + ' 止' + (c.hours ? '，共 ' + c.hours + ' 小時' : ''),
   ];
-  lines.push('📍 範圍：' + (c.area ? waterAreaShort_(c.area) : '廍子里在台水公告的範圍內（詳細範圍請看下面的台水公告）'));
+  lines.push('📍 範圍：' + (c.area ? (opt.full ? c.area : waterAreaShort_(c.area, opt.keys))
+    : (opt.where || '廍子里') + '在台水公告的範圍內（詳細範圍請看下面的台水公告）'));
   if (c.reason) lines.push('🔧 原因：' + c.reason);
   if (c.houses) lines.push('🏠 影響：' + c.houses);
   lines.push('☎️ 台水客服 1910（免付費）' + (c.phone && c.phone !== '1910' ? '；' + (c.office ? c.office.replace(/^台水\s*/, '') + ' ' : '') + c.phone : ''));
@@ -5017,21 +5034,88 @@ function waterCaseText_(c) {
   return lines.join('\n');
 }
 
-/** LINE「停水」：會影響廍子里的停水（台水公告）。 */
+/** LINE「停水」：會影響廍子里的停水（台水公告）；「停水 路名／里／區」查別的地方（里長 12/2「官方line可以查詢停水區域」）。 */
 const WATER_Q_RE = /停水|沒水|斷水|沒有水|水壓|降壓|復水/;
 function waterQuestion_(t) {
   const s = String(t || '').trim();
   return !!s && s.length <= 40 && WATER_Q_RE.test(s);
 }
-function waterAnswerText_() {
+// 問句裡不是地名的字（拿掉後剩下的才當地點）
+const WATER_STRIP_RE = /停水|降壓|水壓|沒有水|沒水|斷水|復水|區域|範圍|地區|查詢|請問|會不會|有沒有|什麼時候|哪些|哪裡|最近|今天|明天|後天|時間|資訊|通知|怎麼辦|怎麼了|嗎|呢|了|會|要|有|查|的|在|是|[?？!！。，,、\s~～:：「」]/g;
+const WATER_PLACE_RE = /路|街|巷|弄|號|段|里|區|鄉|鎮|村|市|縣|大道|公園|國小|國中|高中|大學|醫院|車站|站|社區|大樓|廟|宮|市場/;
+/** 問句裡的地點（沒有、或就是廍子里時回空字串）。 */
+function waterPlace_(t) {
+  const s = String(t || '').replace(WATER_STRIP_RE, '').replace(/^(臺|台)灣/, '').slice(0, 30);
+  if (!/[一-鿿]/.test(s) || s.length < 2 || !WATER_PLACE_RE.test(s)) return '';
+  if (/^((臺|台)中市)?(北屯區)?廍子里?$/.test(s)) return '';
+  if (/^(大樓|社區|家裡|我家|我們家|這裡|這邊|附近|樓上|樓下|整棟|全區)$/.test(s)) return '';
+  return s;
+}
+/** 用 Google 地圖（Apps Script 內建 Maps）找位置：{ lat, lng, addr, city, district }；找不到、太粗（只有縣市）回 null。 */
+function waterGeocode_(place) {
+  const q = /^..[市縣]/.test(place) ? place : '臺中市' + place;
+  const r = Maps.newGeocoder().setRegion('tw').setLanguage('zh-TW').geocode(q);
+  const x = r && r.status === 'OK' && r.results && r.results[0];
+  if (!x || !x.geometry || !x.geometry.location) return null;
+  const tw = (x.address_components || []).some(c => (c.types || []).indexOf('country') >= 0 && c.short_name === 'TW');
+  const addr = String(x.formatted_address || '').replace(/^\d{3,6}/, '').replace(/^(台灣|臺灣)/, '').replace(/^\d{3,6}/, '');
+  const m = addr.match(/^(..[市縣])([一-鿿]{1,3}?[區鄉鎮市])?/);
+  if (!tw || !m || !m[2]) return null;
+  return { lat: Number(x.geometry.location.lat), lng: Number(x.geometry.location.lng), addr, city: m[1], district: m[2] };
+}
+function waterPlaceText_(place, full) {
+  if (/^..[市縣]$/.test(place)) return '💧 「' + place + '」範圍太大了，請打區、里或路名，例：停水 太原路三段';
+  let geo = null, geoFail = false;
+  try { geo = waterGeocode_(place); } catch (err) { geoFail = true; console.error('停水查地點（地圖）：' + err.message); }
+  const norm = v => String(v || '').replace(/台/g, '臺');
+  const city = norm(geo ? geo.city : '臺中市'), key = norm(place);
+  let cases;
+  try {
+    cases = waterMatch_(waterFetchAll_(), waterOpenData_(), geo ? [waterMerc_(geo.lat, geo.lng)] : [], o => {
+      if (norm(o['影響縣市']).indexOf(city) < 0) return '';
+      return norm(o['停水地區']).indexOf(key) >= 0 ? '停水' : norm(o['降壓地區']).indexOf(key) >= 0 ? '降壓' : '';
+    });
+  } catch (err) {
+    console.error('停水查地點：' + err.message);
+    return '💧 台水的停水資料暫時連不上，請到台水停水查詢看看：\n' + WATER_MAP_URL + '\n或打台水客服 1910（免付費）。';
+  }
+  if (!geo && !cases.length) {
+    return (geoFail ? '💧 地圖暫時查不到「' + place + '」的位置。' : '💧 找不到「' + place + '」這個地方，請打路名或地址，例：停水 太原路三段') +
+      '\n\n也可以到台水停水查詢，輸入地址查：\n' + WATER_MAP_URL + '\n台水客服 1910（免付費）';
+  }
+  const where = geo ? geo.district + (/[里路街段巷弄號]/.test(place) ? '這裡' : '') : '「' + place + '」';
+  const lines = ['💧「' + place + '」停水查詢（台水公告）'];
+  if (geo) lines.push('📍 地圖找到的位置：' + geo.addr);
+  lines.push('');
+  lines.push(cases.length ? cases.slice(0, 3).map(c => waterCaseText_(c, { keys: [place, geo && geo.district], full, where })).join('\n\n')
+    : '✅ 目前台水沒有公告會影響這裡的停水或水壓降低。');
+  lines.push('');
+  if (geo && /^[一-鿿]{1,3}[區鄉鎮]$/.test(place.replace(/^..[市縣]/, ''))) lines.push('（只打區名是用區的中心位置查，打路名會更準）');
+  lines.push('※ 位置是用地圖找的，實際以台水公告為準：' + WATER_MAP_URL);
+  return lines.join('\n');
+}
+function waterAnswerText_(t) {
+  const place = waterPlace_(t), full = /區域|範圍|地區|哪些|哪裡/.test(String(t || ''));
+  if (place) return waterPlaceText_(place, full);
+  const hint = '🔍 查其他地方：打「停水 路名」，例：停水 太原路三段';
   const d = waterData_();
   if (!d) return '💧 台水的停水資料暫時連不上，請到台水停水查詢看看：\n' + WATER_MAP_URL + '\n或打台水客服 1910（免付費）。';
   if (!d.cases.length) {
-    return ['💧 目前台水沒有公告會影響廍子里的停水或降壓。', '（小幫手每小時幫大家看一次台水的停水公告）', '',
-      '其他地方可以查台水停水查詢：' + WATER_MAP_URL, '台水客服 1910（免付費）'].join('\n');
+    return ['💧 目前台水沒有公告會影響廍子里的停水或降壓。', '（小幫手每小時幫大家看一次台水的停水公告）', '', hint,
+      '台水停水查詢：' + WATER_MAP_URL, '台水客服 1910（免付費）'].join('\n');
   }
-  return ['💧 會影響廍子里的停水（台水公告）', '', d.cases.slice(0, 3).map(waterCaseText_).join('\n\n'), '',
-    '🔎 網站：' + WATER_WEB_URL].join('\n');
+  return ['💧 會影響廍子里的停水（台水公告）', '', d.cases.slice(0, 3).map(c => waterCaseText_(c, { full })).join('\n\n'), '',
+    '🔎 網站：' + WATER_WEB_URL, hint].join('\n');
+}
+
+/** doGet action=waterAsk：跟 LINE 打「停水 …」一樣的回答（維護對照用；每小時最多 30 次，避免被拿去大量查地圖）。 */
+function waterAskWeb_(q) {
+  const t = String(q || '').slice(0, 40);
+  const cache = CacheService.getScriptCache(), k = 'waterask_' + Utilities.formatDate(new Date(), TZ, 'yyyyMMddHH');
+  const n = Number(cache.get(k) || 0);
+  if (n >= 30) return { ok: false, error: '查詢太多次了，請稍後再試' };
+  cache.put(k, String(n + 1), 3600);
+  return { ok: true, text: waterAnswerText_(waterQuestion_(t) ? t : '停水 ' + t) };
 }
 
 /** 網站 /water/（doGet action=waterWeb）：只有台水公開的資料。 */
