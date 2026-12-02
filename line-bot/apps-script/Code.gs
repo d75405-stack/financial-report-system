@@ -6233,6 +6233,22 @@ const LAWYER_RULE_LAWYER_TEXT = [
 ].join('\n');
 SCHEDULED_BROADCASTS.push({ id: 'lawyer-rule-mgmt-1202', at: '2026-12-02T14:40:00+08:00', until: '2026-12-02T20:00:00+08:00', title: '律師諮詢新規則（管理群）', kind: 'mgmtGroup', text: LAWYER_RULE_MGMT_TEXT });
 SCHEDULED_BROADCASTS.push({ id: 'lawyer-rule-lawyers-1202', at: '2026-12-02T14:40:00+08:00', until: '2026-12-02T20:00:00+08:00', title: '律師諮詢新規則（律師群組）', kind: 'lawyerGroup', text: LAWYER_RULE_LAWYER_TEXT });
+// 里長 12/2「也發到官方LINE讓里民知道」：推播給所有好友（每位好友算 1 則額度）
+SCHEDULED_BROADCASTS.push({ id: 'lawyer-rule-all-1202', at: '2026-12-02T14:45:00+08:00', until: '2026-12-02T21:00:00+08:00', title: '免費律師諮詢｜預約新規則',
+  text: [
+    '為了讓更多里民都能用到免費律師諮詢，12/2 起預約規則調整如下：',
+    '1️⃣ 每人限申請 1 次（同一個 LINE 帳號或同一支電話算同一人），已經預約或諮詢過的就不能再申請',
+    '2️⃣ 取消可以重新申請，但申請又取消滿 3 次，就不能再申請了',
+    '（律師或工作人員幫您取消、改時段的，不算在次數裡）',
+    '',
+    '已經預約好的時段照常進行，不用重新預約。',
+    '⏱ 每次 30 分鐘，需提前 7 天預約（不開放當天預約）',
+    '🔒 絕對隱私：律師與您 1 對 1 諮詢',
+    '👉 預約：輸入「律師諮詢」，或點下方按鈕',
+    '',
+    '廍子里大小事社群 敬上',
+  ].join('\n'),
+  button: { text: '免費律師諮詢，選時段預約 👇', label: '立即預約', page: 'booking' } });
 SCHEDULED_BROADCASTS.push({ id: 'quiet-catchup-1130', at: '2026-11-30T15:00:00+08:00', until: '2026-11-30T23:00:00+08:00', title: '選舉期間沒回的補傳公告', kind: 'quietCatchup' });
 SCHEDULED_BROADCASTS.push({ id: 'owner-campaign-schedule-full-1117', at: '2026-11-17T14:50:00+08:00', title: '掃街・路口拜票行程完整版', kind: 'chiefDriveImages',
   driveIds: ['1VLH-3XpyRwueqQ0gcNhaVJj2zXjOe8V_', '1BLkbtbYESWapwKxeh2VMzNl-RzD2AT8z'],
