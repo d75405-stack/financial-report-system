@@ -116,7 +116,7 @@
     </div>
     <div class="card">
       <h2>選擇時段</h2>
-      <p class="muted">每次 30 分鐘，需提前 7 天預約（不開放當天預約）。</p>
+      <p class="muted">每次 30 分鐘，需提前 7 天預約（不開放當天預約）；<b>每人限申請 1 次</b>。</p>
       <p class="muted">🔒 <b>絕對隱私</b>：莊晴全不會到場，由律師與您 1 對 1 諮詢，無他人介入。</p>
       <div id="slots"></div>
     </div>
@@ -179,7 +179,7 @@ const call = (action, data) => api(action, Object.assign({ idToken, accessToken 
 // 里長 10/21「載入時間能加快嗎」：
 // 1. 打開時，「我是誰」和這一頁要的資料一起跟系統拿（少跑一趟）
 // 2. 記住上次的「我是誰」，再打開時畫面先出來，背景再更新
-const PAGE_DATA = { repair: ['myRepairs'], work: ['workRepairs'], booking: ['listSlots', 'myBookings', 'listLawyers'], news: ['announcements'] };
+const PAGE_DATA = { repair: ['myRepairs'], work: ['workRepairs'], booking: ['lawyerUsed', 'listSlots', 'myBookings', 'listLawyers'], news: ['announcements'] };
 const prefetched = {};
 function load(action) {
   const p = prefetched[action];
@@ -546,6 +546,9 @@ async function loadBooking() {
   loadMyBookings();
   loadLawyers();
   try {
+    // 每人限申請 1 次（里長 12/2）：申請過的人直接顯示說明，不列時段
+    const used = await load('lawyerUsed').catch(() => null);
+    if (used && used.used) { $('#slots').innerHTML = `<p class="muted">${esc(used.text)}</p>`; return; }
     const slots = await load('listSlots');
     $('#slots').innerHTML = slots.length ? slots.map(s => `
       <div class="slot" data-id="${esc(s.slotId)}">

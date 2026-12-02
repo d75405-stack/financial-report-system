@@ -3045,7 +3045,8 @@ function ensureLawyers_() {
 const LAWYER_SLOT_MINUTES = 30;
 const LAWYER_BOOK_LEAD_DAYS = 7;
 const LAWYER_SLOT_WEEKS = 5;           // 可預約的時段往後開幾週
-const LAWYER_BOOK_RULE = '⏱ 每次 30 分鐘，需提前 7 天預約（不開放當天預約）';
+// 里長 12/2「法律諮詢同一個人只能申請一次，不能重複申請」
+const LAWYER_BOOK_RULE = '⏱ 每次 30 分鐘，需提前 7 天預約（不開放當天預約）；每人限申請 1 次';
 const LAWYER_OPEN_STEP = '2026-10-tue';  // 週二（陳沂裴律師）開放預約
 
 function syncLawyers_() {
@@ -8669,7 +8670,7 @@ function handleApi_(req) {
 // submitRepair、workUpdate 自己只在寫入的那一下鎖（照片存雲端硬碟在鎖外面做）。
 const LIFF_READ_ONLY = ['me', 'myReports', 'myRepairs', 'workRepairs', 'listSlots', 'listLawyers', 'myBookings', 'announcements'];
 const LIFF_NO_OUTER_LOCK = LIFF_READ_ONLY.concat(['submitRepair', 'workUpdate']);
-const ME_WITH = ['myRepairs', 'workRepairs', 'listSlots', 'myBookings', 'listLawyers', 'announcements'];
+const ME_WITH = ['myRepairs', 'workRepairs', 'listSlots', 'myBookings', 'lawyerUsed', 'listLawyers', 'announcements'];
 const ADMIN_READ_ONLY = ['summary', 'options', 'reports', 'repairs', 'repairAudit', 'repairWindows', 'members', 'announcements', 'lawyers', 'slots', 'bookings'];
 
 function liffApi_(action, req, user) {
@@ -8822,10 +8823,19 @@ function liffApi_(action, req, user) {
         status: '已預約',
         reminded: '',
       };
+      // 每人限申請 1 次（里長 12/2）：同一個 LINE 帳號、或同一支電話申請過（取消的不算）就不能再申請
+      const used = lawyerUsedBooking_(bookings, user.userId, b.phone);
+      if (used) throw new Error(lawyerOnceText_(used, used.userId === user.userId));
       append_('諮詢預約', b);
       // 通知律師、律師群組、里長：先排隊，30 分鐘內沒有再改才整理成一則發出（里長 11/2，見 queueLawyerNotice_）
       queueLawyerNotice_(b, '');
       return { id: b.id, slot };
+    }
+
+    case 'lawyerUsed': {
+      // LIFF 預約頁：申請過的人直接顯示「每人限 1 次」，不用填完才知道
+      const used = lawyerUsedBooking_(readAll_('諮詢預約'), user.userId, '');
+      return used ? { used: true, text: lawyerOnceText_(used, true) } : { used: false };
     }
 
     case 'myBookings': {
@@ -9076,6 +9086,28 @@ function notifyAdmins_(message, always) {
 }
 
 /** 可預約的時段：至少 7 天後（不開放當天預約）、還有名額。 */
+/** 電話只留數字（+886 開頭換成 0），比對是不是同一個人用。 */
+function phoneKey_(p) {
+  return String(p || '').replace(/\D/g, '').replace(/^886/, '0');
+}
+/** 這個人（同一個 LINE 帳號或同一支電話）申請過的律師諮詢（取消的不算）；沒有回 null。 */
+function lawyerUsedBooking_(bookings, uid, phone) {
+  const pk = phoneKey_(phone);
+  return bookings.filter(b => b.status !== '已取消' &&
+    ((uid && b.userId === uid) || (pk.length >= 8 && phoneKey_(b.phone) === pk))).pop() || null;
+}
+/** 「每人限 1 次」的說明。mine=false（別的 LINE 帳號用同一支電話）時不說是哪個時段，免得洩漏別人的預約。 */
+function lawyerOnceText_(b, mine) {
+  if (!mine) return '這支電話已經申請過免費律師諮詢，每人限申請 1 次。如有問題，請私訊官方 LINE。';
+  const s = readAll_('律師時段').find(x => x.slotId === b.slotId) || {};
+  const when = s.date ? Number(s.date.slice(5, 7)) + '/' + Number(s.date.slice(8, 10)) + '（' + weekdayOf_(s.date) + '）' + (s.start || '') : '';
+  if (b.status === '已預約') {
+    return '免費律師諮詢每人限申請 1 次，您已經預約了' + (when ? ' ' + when : '') + (s.lawyer ? ' ' + s.lawyer + ' 律師' : '') +
+      '。要改時間，請先在「我的預約」取消原本的預約，再重新預約。';
+  }
+  return '免費律師諮詢每人限申請 1 次，您已經申請過了' + (when ? '（' + when + '）' : '') + '，謝謝您的支持！';
+}
+
 function openSlots_() {
   const earliest = ymdAfter_(LAWYER_BOOK_LEAD_DAYS);
   const counts = countBy_(readAll_('諮詢預約').filter(b => b.status === '已預約' || b.status === '已完成'), 'slotId');
