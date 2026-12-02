@@ -116,7 +116,7 @@
     </div>
     <div class="card">
       <h2>選擇時段</h2>
-      <p class="muted">每次 30 分鐘，需提前 7 天預約（不開放當天預約）；<b>每人限申請 1 次</b>。</p>
+      <p class="muted">每次 30 分鐘，需提前 7 天預約（不開放當天預約）；<b>每人限申請 1 次</b>（取消可以重新申請，申請又取消滿 3 次就不能再申請）。</p>
       <p class="muted">🔒 <b>絕對隱私</b>：莊晴全不會到場，由律師與您 1 對 1 諮詢，無他人介入。</p>
       <div id="slots"></div>
     </div>
@@ -173,6 +173,7 @@ let me = null;
 let idToken = '';
 let accessToken = '';
 let selectedSlot = null;
+let lawyerState = null;   // 每人限 1 次、申請又取消滿 3 次就不能再申請（cancels 已取消幾次、max 上限）
 
 const call = (action, data) => api(action, Object.assign({ idToken, accessToken }, data));
 
@@ -548,6 +549,7 @@ async function loadBooking() {
   try {
     // 每人限申請 1 次（里長 12/2）：申請過的人直接顯示說明，不列時段
     const used = await load('lawyerUsed').catch(() => null);
+    lawyerState = used;
     if (used && used.used) { $('#slots').innerHTML = `<p class="muted">${esc(used.text)}</p>`; return; }
     const slots = await load('listSlots');
     $('#slots').innerHTML = slots.length ? slots.map(s => `
@@ -622,10 +624,11 @@ async function loadMyBookings() {
         ${b.status === '已預約' ? `<button class="ghost small" data-cancel="${esc(b.id)}">取消預約</button>` : ''}
       </li>`).join('') : '<li class="muted">尚無預約</li>';
     ul.querySelectorAll('[data-cancel]').forEach(btn => btn.addEventListener('click', () => {
-      if (!confirm('確定要取消這個預約嗎？')) return;
+      const st = lawyerState || {}, last = st.max && (st.cancels || 0) + 1 >= st.max;
+      if (!confirm(last ? `這是第 ${st.max} 次取消，取消後就不能再申請免費律師諮詢了。確定要取消嗎？` : '確定要取消這個預約嗎？')) return;
       withBusy(btn, async () => {
-        await call('cancelBooking', { id: btn.dataset.cancel });
-        toast('已取消');
+        const r = await call('cancelBooking', { id: btn.dataset.cancel });
+        toast(r && r.note ? '已取消。' + r.note : '已取消');
         loadBooking();
       });
     }));

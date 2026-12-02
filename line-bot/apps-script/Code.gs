@@ -3046,7 +3046,7 @@ const LAWYER_SLOT_MINUTES = 30;
 const LAWYER_BOOK_LEAD_DAYS = 7;
 const LAWYER_SLOT_WEEKS = 5;           // 可預約的時段往後開幾週
 // 里長 12/2「法律諮詢同一個人只能申請一次，不能重複申請」
-const LAWYER_BOOK_RULE = '⏱ 每次 30 分鐘，需提前 7 天預約（不開放當天預約）；每人限申請 1 次';
+const LAWYER_BOOK_RULE = '⏱ 每次 30 分鐘，需提前 7 天預約（不開放當天預約）；每人限申請 1 次（取消可重新申請，申請又取消滿 3 次就不能再申請）';
 const LAWYER_OPEN_STEP = '2026-10-tue';  // 週二（陳沂裴律師）開放預約
 
 function syncLawyers_() {
@@ -8824,8 +8824,8 @@ function liffApi_(action, req, user) {
         reminded: '',
       };
       // 每人限申請 1 次（里長 12/2）：同一個 LINE 帳號、或同一支電話申請過（取消的不算）就不能再申請
-      const used = lawyerUsedBooking_(bookings, user.userId, b.phone);
-      if (used) throw new Error(lawyerOnceText_(used, used.userId === user.userId));
+      const blk = lawyerBlock_(bookings, user.userId, b.phone);
+      if (blk) throw new Error(lawyerOnceText_(blk));
       append_('諮詢預約', b);
       // 通知律師、律師群組、里長：先排隊，30 分鐘內沒有再改才整理成一則發出（里長 11/2，見 queueLawyerNotice_）
       queueLawyerNotice_(b, '');
@@ -8834,8 +8834,9 @@ function liffApi_(action, req, user) {
 
     case 'lawyerUsed': {
       // LIFF 預約頁：申請過的人直接顯示「每人限 1 次」，不用填完才知道
-      const used = lawyerUsedBooking_(readAll_('諮詢預約'), user.userId, '');
-      return used ? { used: true, text: lawyerOnceText_(used, true) } : { used: false };
+      const all = readAll_('諮詢預約'), blk = lawyerBlock_(all, user.userId, '');
+      const cancels = lawyerCancelCount_(all, user.userId);
+      return blk ? { used: true, text: lawyerOnceText_(blk), cancels, max: LAWYER_MAX_CANCELS } : { used: false, cancels, max: LAWYER_MAX_CANCELS };
     }
 
     case 'myBookings': {
@@ -8849,9 +8850,10 @@ function liffApi_(action, req, user) {
     case 'cancelBooking': {
       const b = readAll_('諮詢預約').find(x => x.id === req.id && x.userId === user.userId);
       if (!b || b.status !== '已預約') throw new Error('找不到可取消的預約');
-      update_('諮詢預約', b._row, { status: '已取消' });
+      ensureBookingHeader_();
+      update_('諮詢預約', b._row, { status: '已取消', confirm: '本人取消 ' + now_() });
       notifyBookingCancelled_(b, '本人取消');
-      return { ok: true };
+      return { ok: true, note: lawyerCancelNote_(lawyerCancelCount_(readAll_('諮詢預約'), user.userId)) };
     }
 
     case 'announcements':
@@ -9037,7 +9039,9 @@ function adminApi_(action, req) {
       const b = readAll_('諮詢預約').find(x => x.id === req.id);
       if (!b) throw new Error('找不到預約');
       if (BOOKING_STATUSES.indexOf(req.status) < 0) throw new Error('狀態不正確');
-      update_('諮詢預約', b._row, { status: req.status });
+      // 工作人員在後台取消的，不算里民自己取消（每人申請又取消滿 3 次的規定只算本人取消）
+      if (req.status === '已取消' && b.status !== '已取消') { ensureBookingHeader_(); update_('諮詢預約', b._row, { status: req.status, confirm: '工作人員取消 ' + now_() }); }
+      else update_('諮詢預約', b._row, { status: req.status });
       if (req.status === '已取消' && b.status === '已預約') notifyBookingCancelled_(b, '工作人員取消');
       return { ok: true };
     }
@@ -9090,22 +9094,53 @@ function notifyAdmins_(message, always) {
 function phoneKey_(p) {
   return String(p || '').replace(/\D/g, '').replace(/^886/, '0');
 }
-/** 這個人（同一個 LINE 帳號或同一支電話）申請過的律師諮詢（取消的不算）；沒有回 null。 */
-function lawyerUsedBooking_(bookings, uid, phone) {
-  const pk = phoneKey_(phone);
-  return bookings.filter(b => b.status !== '已取消' &&
-    ((uid && b.userId === uid) || (pk.length >= 8 && phoneKey_(b.phone) === pk))).pop() || null;
+// 里長 12/2：取消的不算，可以重新申請；但本人申請又取消滿 3 次就不能再申請（律師、工作人員取消或改時段的不算）
+const LAWYER_MAX_CANCELS = 3;
+/** 本人取消的（LIFF「取消預約」、LINE 回覆「不能出席」；工作人員取消、改到別的時段不算）。 */
+function lawyerSelfCancelled_(b) {
+  return b.status === '已取消' && !/改到|工作人員取消/.test(String(b.confirm || ''));
 }
-/** 「每人限 1 次」的說明。mine=false（別的 LINE 帳號用同一支電話）時不說是哪個時段，免得洩漏別人的預約。 */
-function lawyerOnceText_(b, mine) {
-  if (!mine) return '這支電話已經申請過免費律師諮詢，每人限申請 1 次。如有問題，請私訊官方 LINE。';
-  const s = readAll_('律師時段').find(x => x.slotId === b.slotId) || {};
+/** 同一個人（同一個 LINE 帳號或同一支電話）的預約。 */
+function lawyerMine_(bookings, uid, phone) {
+  const pk = phoneKey_(phone);
+  return bookings.filter(b => (uid && b.userId === uid) || (pk.length >= 8 && phoneKey_(b.phone) === pk));
+}
+/**
+ * 這個人還能不能申請律師諮詢：不能時回 { b, kind, own }（kind：active 已預約、used 用過了、cancels 申請又取消滿 3 次；
+ * own：是不是這個 LINE 帳號自己的預約），可以時回 null。
+ */
+function lawyerBlock_(bookings, uid, phone) {
+  const mine = lawyerMine_(bookings, uid, phone);
+  const used = mine.filter(b => b.status !== '已取消').pop();
+  if (used) return { b: used, kind: used.status === '已預約' ? 'active' : 'used', own: used.userId === uid };
+  const c = mine.filter(lawyerSelfCancelled_);
+  if (c.length >= LAWYER_MAX_CANCELS) return { b: c[c.length - 1], kind: 'cancels', own: c.every(b => b.userId === uid) };
+  return null;
+}
+/** 本人已經取消幾次（同一個 LINE 帳號，加上這個帳號預約時填過的電話）。 */
+function lawyerCancelCount_(bookings, uid) {
+  const phones = bookings.filter(b => b.userId === uid).map(b => phoneKey_(b.phone)).filter(p => p.length >= 8);
+  return bookings.filter(b => lawyerSelfCancelled_(b) && (b.userId === uid || phones.indexOf(phoneKey_(b.phone)) >= 0)).length;
+}
+/** 不能申請時的說明。不是本人的帳號（別的 LINE 帳號用同一支電話）時不說是哪個時段，免得洩漏別人的預約。 */
+function lawyerOnceText_(blk) {
+  if (blk.kind === 'cancels') {
+    return (blk.own ? '您' : '這支電話') + '已經申請又取消 ' + LAWYER_MAX_CANCELS + ' 次，依規定不能再申請免費律師諮詢了。如有問題，請私訊官方 LINE。';
+  }
+  if (!blk.own) return '這支電話已經申請過免費律師諮詢，每人限申請 1 次。如有問題，請私訊官方 LINE。';
+  const b = blk.b, s = readAll_('律師時段').find(x => x.slotId === b.slotId) || {};
   const when = s.date ? Number(s.date.slice(5, 7)) + '/' + Number(s.date.slice(8, 10)) + '（' + weekdayOf_(s.date) + '）' + (s.start || '') : '';
-  if (b.status === '已預約') {
+  if (blk.kind === 'active') {
     return '免費律師諮詢每人限申請 1 次，您已經預約了' + (when ? ' ' + when : '') + (s.lawyer ? ' ' + s.lawyer + ' 律師' : '') +
       '。要改時間，請先在「我的預約」取消原本的預約，再重新預約。';
   }
   return '免費律師諮詢每人限申請 1 次，您已經申請過了' + (when ? '（' + when + '）' : '') + '，謝謝您的支持！';
+}
+/** 取消後的提醒：還能再取消幾次。 */
+function lawyerCancelNote_(n) {
+  const left = LAWYER_MAX_CANCELS - n;
+  return left <= 0 ? '⚠️ 您已經申請又取消 ' + LAWYER_MAX_CANCELS + ' 次，之後就不能再申請免費律師諮詢了。'
+    : '之後還可以重新申請；但申請又取消滿 ' + LAWYER_MAX_CANCELS + ' 次就不能再申請（目前取消 ' + n + ' 次）。';
 }
 
 function openSlots_() {
@@ -9384,7 +9419,9 @@ function lawyerConfirmReply_(uid, word, id) {
     }
     update_('諮詢預約', b._row, { status: '已取消', confirm: '取消 ' + now_() });
     notifyBookingCancelled_(b, '本人回覆不能出席');
-    return `已幫您取消這次的律師諮詢，謝謝告知 🙏\n${slotLabel_(s)}\n\n之後想再預約，輸入「律師諮詢」就可以。`;
+    const n = lawyerCancelCount_(readAll_('諮詢預約'), uid);
+    return `已幫您取消這次的律師諮詢，謝謝告知 🙏\n${slotLabel_(s)}\n\n` +
+      (n >= LAWYER_MAX_CANCELS ? lawyerCancelNote_(n) : '之後想再預約，輸入「律師諮詢」就可以。\n' + lawyerCancelNote_(n));
   });
 }
 
