@@ -3709,7 +3709,7 @@ function lawyerIntroMessages_() {
   const summary = lawyerScheduleSummary_(list);
   const head = '⚖️ 免費律師諮詢' + (list.length && list[0].firm ? '（' + list[0].firm + '）' : '') +
     (summary ? '\n🗓 ' + (open ? '時段' : '預計時段') + '：' + summary : '') +
-    '\n' + LAWYER_PRIVACY_TEXT + '\n' + lawyerPlaceText_(list) + (open ? '\n請點下方按鈕選擇時段預約。' : '');
+    '\n' + LAWYER_PRIVACY_TEXT + '\n' + lawyerPlaceText_(list) + (open ? '\n\n' + LAWYER_FEATURES_TEXT + '\n\n請點下方按鈕選擇時段預約。' : '');
   const messages = [text_(head)];
   if (list.length) {
     const t = (text, o) => text ? [Object.assign({ type: 'text', text: String(text).slice(0, 300), wrap: true }, o || {})] : [];
@@ -3749,6 +3749,15 @@ function lawyerInfoText_() {
   return (open ? '⚖️ 免費律師諮詢' + (list[0].firm ? '（' + list[0].firm + '）' : '') : '⚖️ 免費律師諮詢即將開放！') + '\n' +
     list.map(l => `・${l.name} 律師${l.schedule ? '：' + l.schedule : ''}`).join('\n') + '\n' + LAWYER_PRIVACY_TEXT + '\n' + lawyerPlaceText_(list);
 }
+
+// 里長 12/2「若有人按法律諮詢，一併告知功能」：預約、查詢、取消、提醒怎麼用（預約頁最上面也有同樣的說明）
+const LAWYER_FEATURES_TEXT = [
+  '📋 可以這樣用：',
+  '・預約：點下方按鈕選時段，填姓名、電話就完成',
+  '・查詢：輸入「我的預約」',
+  '・取消：預約頁「我的預約」按「取消預約」；要改時間，先取消再重新預約',
+  '・提醒：諮詢前約一週會請您確認是否出席，前一天晚上再提醒您',
+].join('\n');
 
 const LAWYER_CLOSED_TEXT = '⚖️ 免費律師諮詢服務尚未開放，敬請期待！開放時會在官方 LINE 公告通知大家。';
 
