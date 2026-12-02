@@ -5057,11 +5057,20 @@ function waterGeocode_(place) {
   const r = Maps.newGeocoder().setRegion('tw').setLanguage('zh-TW').geocode(q);
   const x = r && r.status === 'OK' && r.results && r.results[0];
   if (!x || !x.geometry || !x.geometry.location) return null;
-  const tw = (x.address_components || []).some(c => (c.types || []).indexOf('country') >= 0 && c.short_name === 'TW');
+  const comps = x.address_components || [];
+  const tw = comps.some(c => (c.types || []).indexOf('country') >= 0 && c.short_name === 'TW');
+  // 地圖給的地址常常省略區名（例：台灣臺中市太原路三段），區名再從地址欄位找；找不到區名也可以，只要不是整個縣市
   const addr = String(x.formatted_address || '').replace(/^\d{3,6}/, '').replace(/^(台灣|臺灣)/, '').replace(/^\d{3,6}/, '');
-  const m = addr.match(/^(..[市縣])([一-鿿]{1,3}?[區鄉鎮市])?/);
-  if (!tw || !m || !m[2]) return null;
-  return { lat: Number(x.geometry.location.lat), lng: Number(x.geometry.location.lng), addr, city: m[1], district: m[2] };
+  const city = (addr.match(/^(..[市縣])/) || [])[1] || '';
+  let district = (addr.match(/^..[市縣]([一-鿿]{1,3}?[區鄉鎮市])/) || [])[1] || '';
+  if (!district) {
+    const c = comps.find(c => /^[一-鿿]{1,3}[區鄉鎮]$/.test(c.long_name || '') && c.long_name !== city &&
+      (c.types || []).some(t => /administrative_area_level_[23]|sublocality/.test(t)));
+    if (c) district = c.long_name;
+  }
+  const vague = !district && (x.types || []).some(t => /^(locality|country|administrative_area_level_[12])$/.test(t));
+  if (!tw || !city || vague) return null;
+  return { lat: Number(x.geometry.location.lat), lng: Number(x.geometry.location.lng), addr, city, district };
 }
 function waterPlaceText_(place, full) {
   if (/^..[市縣]$/.test(place)) return '💧 「' + place + '」範圍太大了，請打區、里或路名，例：停水 太原路三段';
@@ -5083,7 +5092,7 @@ function waterPlaceText_(place, full) {
     return (geoFail ? '💧 地圖暫時查不到「' + place + '」的位置。' : '💧 找不到「' + place + '」這個地方，請打路名或地址，例：停水 太原路三段') +
       '\n\n也可以到台水停水查詢，輸入地址查：\n' + WATER_MAP_URL + '\n台水客服 1910（免付費）';
   }
-  const where = geo ? geo.district + (/[里路街段巷弄號]/.test(place) ? '這裡' : '') : '「' + place + '」';
+  const where = geo && geo.district && !/[里路街段巷弄號]/.test(place) ? geo.district : '這裡';
   const lines = ['💧「' + place + '」停水查詢（台水公告）'];
   if (geo) lines.push('📍 地圖找到的位置：' + geo.addr);
   lines.push('');
