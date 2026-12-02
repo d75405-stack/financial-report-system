@@ -6,7 +6,7 @@ on:
       action:
         description: 公開查詢
         type: choice
-        options: [garbage, garbageText, garbageWeb, siteGarbage, siteInfo, osmRoads, siteRepairs, cecPages, rawFetch, buziVotes, cecDb, buziGrid]
+        options: [garbage, garbageText, garbageWeb, siteGarbage, siteInfo, osmRoads, siteRepairs, cecPages, rawFetch, buziVotes, cecDb, buziGrid, waterCheck]
         default: garbage
       q:
         description: 關鍵字（選填）
@@ -343,6 +343,35 @@ jobs:
                   la = min(lats) + (max(lats) - min(lats)) * i / n; lo = min(lons) + (max(lons) - min(lons)) * j / n
                   if inside(la, lo): pts.append((round(la, 5), round(lo, 5)))
           print('grid', len(pts)); print(json.dumps(pts))
+          PY
+            exit 0
+          fi
+          if [ "$ACTION" = "waterCheck" ]; then
+            # 台水停水地圖（公開資料）：現在和之後的停水、降壓，範圍有蓋到廍子里的，印出案件內容（比對程式用）
+            python3 - <<'PY'
+          import json, math, urllib.request
+          B = 'https://web.water.gov.tw/wateroffapi'
+          get = lambda p: json.load(urllib.request.urlopen(urllib.request.Request(B + p, headers={'User-Agent': 'Mozilla/5.0'}), timeout=120))
+          PTS = [(24.16082, 120.72546), (24.16352, 120.73127), (24.16893, 120.73562), (24.17299, 120.73707), (24.16217, 120.73852), (24.15947, 120.72256)]
+          def m(lat, lon): return (lon * 20037508.34 / 180, math.log(math.tan((90 + lat) * math.pi / 360)) * 20037508.34 / math.pi)
+          def inring(x, y, ring):
+              c = False
+              for (x1, y1), (x2, y2) in zip(ring, ring[1:]):
+                  if (y1 > y) != (y2 > y) and x < (x2 - x1) * (y - y1) / (y2 - y1) + x1: c = not c
+              return c
+          def hit(g):
+              if not g or not g.get('coordinates'): return False
+              polys = g['coordinates'] if g.get('type') == 'MultiPolygon' else [g['coordinates']]
+              return any(inring(*m(*p), poly[0]) and not any(inring(*m(*p), h) for h in poly[1:]) for poly in polys for p in PTS)
+          cases = get('/f/case/summary')
+          print('cases', len(cases), 'keys', list(cases[0].keys()))
+          hits = [c for c in cases if hit(c.get('waterOffArea')) or hit(c.get('pressureDownArea'))]
+          print('hits', len(hits))
+          for c in hits[:6]:
+              print('\n== case', c['no'], c.get('startDate'), c.get('startTime'), '->', c.get('endDate'), c.get('endTime'), 'actualEnd', c.get('actualEndTime'), 'type', c.get('type'), 'cat', c.get('category'), 'sched', c.get('isSchedule'))
+              d = get('/f/case/no/' + c['no'])
+              dd = {k: v for k, v in (d if isinstance(d, dict) else {'_': d}).items() if 'Area' not in k or isinstance(v, str)}
+              print(json.dumps(dd, ensure_ascii=False)[:2500])
           PY
             exit 0
           fi
