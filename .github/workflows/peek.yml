@@ -323,7 +323,7 @@ jobs:
                   try: return json.load(urllib.request.urlopen(urllib.request.Request(EPS[k % 3], data=d, headers={'User-Agent': 'buzi-peek/1.0'}), timeout=180))
                   except Exception as e: last = e; time.sleep(5)
               raise last
-          rel = ov('[out:json][timeout:90];rel["boundary"="administrative"]["name"="廍子里"];out geom;')
+          rel = ov('[out:json][timeout:90];area["name"="北屯區"]["boundary"="administrative"]->.a;rel(area.a)["boundary"="administrative"]["name"="廍子里"];out geom;')
           segs = []
           for r in rel.get('elements', []):
               for m in r.get('members', []):
@@ -337,7 +337,7 @@ jobs:
           lats = [p[0] for s_ in segs for p in s_]; lons = [p[1] for s_ in segs for p in s_]
           print('bbox', min(lats), min(lons), max(lats), max(lons), 'segs', len(segs))
           pts = []
-          n = 12
+          n = 16
           for i in range(n + 1):
               for j in range(n + 1):
                   la = min(lats) + (max(lats) - min(lats)) * i / n; lo = min(lons) + (max(lons) - min(lons)) * j / n
