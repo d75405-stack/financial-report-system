@@ -4873,7 +4873,7 @@ const WATER_NOTES = {
     office: '台水第四區管理處 台中給水廠', phone: '04-22442469', houses: '約 29 萬 8,771 戶',
   },
 };
-// 上線前里長已經傳來的停水：不再發「新的停水」，開始前一天的提醒照發
+// 上線前里長已經傳來的停水：每小時檢查不當成「新的停水」（12/2 用預約推播 water-1215-mgmt 補發到管理群一次），開始前一天的提醒照發
 const WATER_KNOWN = ['202612020045'];
 const WATER_TIPS = '提前儲水備用；停水期間關閉抽水機電源，避免馬達空轉損壞或火災；管線末端和高的地方會比較晚來水';
 const WATER_UA = { 'User-Agent': 'Mozilla/5.0' };
@@ -6197,6 +6197,8 @@ const CNY_OPEN_MGMT_TEXT = [
 ].join('\n');
 SCHEDULED_BROADCASTS.push({ id: 'mgmt-cny-open-1201', at: '2026-12-01T09:45:00+08:00', until: '2026-12-01T12:30:00+08:00', title: '春節懶人包開放登記（管理群）', kind: 'mgmtGroup', text: CNY_OPEN_MGMT_TEXT });
 // 里長 11/30：選舉期間（11/27 21:00–11/28）沒自動回覆的，補傳最新公告（部署時就送；過了 11/30 23:00 就不送）
+// 里長 12/2「若有停水公告也要發到管理群」：12/15–16 那筆（WATER_KNOWN，每小時檢查不會再發）部署時補發一次到管理群
+SCHEDULED_BROADCASTS.push({ id: 'water-1215-mgmt', at: '2026-12-02T12:50:00+08:00', until: '2026-12-02T21:00:00+08:00', title: '12/15 停水公告（管理群）', kind: 'waterNotice', no: '202612020045' });
 SCHEDULED_BROADCASTS.push({ id: 'quiet-catchup-1130', at: '2026-11-30T15:00:00+08:00', until: '2026-11-30T23:00:00+08:00', title: '選舉期間沒回的補傳公告', kind: 'quietCatchup' });
 SCHEDULED_BROADCASTS.push({ id: 'owner-campaign-schedule-full-1117', at: '2026-11-17T14:50:00+08:00', title: '掃街・路口拜票行程完整版', kind: 'chiefDriveImages',
   driveIds: ['1VLH-3XpyRwueqQ0gcNhaVJj2zXjOe8V_', '1BLkbtbYESWapwKxeh2VMzNl-RzD2AT8z'],
@@ -8392,6 +8394,15 @@ function runScheduledBroadcasts() {
         if (!res.ok) throw new Error(res.body);
         props.setProperty(key, 'sent ' + now_());
         notifyOwner_(`✅ 已在聯辦群發布「${b.title}」` + (b.images && b.images.length ? `（含 ${b.images.length} 張圖）` : ''));
+        return;
+      }
+      if (b.kind === 'waterNotice') {
+        // 停水公告發到管理群（里長 12/2「若有停水公告也要發到管理群」：上線前就知道的那筆補發一次）
+        const d = waterData_();
+        const c = d && d.cases.find(x => x.no === b.no);
+        if (!c) { props.setProperty(key, 'skipped ' + now_() + ' 找不到這筆停水'); return; }
+        waterNotify_(c, 'new');
+        props.setProperty(key, 'sent ' + now_());
         return;
       }
       if (b.kind === 'mgmtGroup') {
