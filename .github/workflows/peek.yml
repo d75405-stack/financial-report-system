@@ -155,7 +155,7 @@ jobs:
             # 找中選會開放資料用：q 放一個或多個網址（空白隔開，只接受中選會、政府資料開放平臺），印出開頭的內容；zip 列出裡面的檔案
             python3 - <<'PY'
           import os, io, json, zipfile, urllib.request, urllib.parse
-          OK = ('cec.gov.tw', 'data.gov.tw', 'ccs2024taiwan.pages.dev')
+          OK = ('cec.gov.tw', 'data.gov.tw', 'ccs2024taiwan.pages.dev', 'water.gov.tw')
           import re
           toks = os.environ.get('Q', '').split()
           G = [re.compile(t[5:]) for t in toks if t.startswith('grep=')]
