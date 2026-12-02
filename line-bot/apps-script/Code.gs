@@ -4962,11 +4962,15 @@ function waterMatch_(all, open, pts, textHit) {
   const now = Date.now(), byNo = {}, out = [];
   open.forEach(o => { if (o && o['案件編號']) byNo[String(o['案件編號'])] = o; });
   all.forEach(c => {
-    if (!c || !c.no || c.actualEndTime || !pts.length) return;
+    if (!c || !c.no || c.actualEndTime) return;
     const s = waterTime_(c.startDate, c.startTime), e = waterTime_(c.endDate, c.endTime);
     if (!s || !e || e.ms < now) return;
-    const off = waterHits_(c.waterOffArea, pts), low = !off && waterHits_(c.pressureDownArea, pts);
-    if (off || low) out.push(waterCase_(String(c.no), off ? '停水' : '降壓', s, e, byNo[String(c.no)], Number(c.type)));
+    const off = pts.length && waterHits_(c.waterOffArea, pts), low = pts.length && !off && waterHits_(c.pressureDownArea, pts);
+    let kind = off ? '停水' : low ? '降壓' : '';
+    // 地圖的點沒蓋到，但里長給的通知單文字有寫到（例：只停北區的一部分，北區中心點不在範圍內）
+    const n = WATER_NOTES[String(c.no)];
+    if (!kind && n && n.area) kind = textHit({ '影響縣市': '臺中市', '影響行政區': n.area, '停水地區': n.area, '降壓地區': '' });
+    if (kind) out.push(waterCase_(String(c.no), kind, s, e, byNo[String(c.no)], Number(c.type)));
   });
   open.forEach(o => {
     const no = String((o && o['案件編號']) || '');
@@ -5096,10 +5100,12 @@ function waterPlaceText_(place, full) {
   const lines = ['💧「' + place + '」停水查詢（台水公告）'];
   if (geo) lines.push('📍 地圖找到的位置：' + geo.addr);
   lines.push('');
+  const onlyArea = /^[一-鿿]{1,3}[區鄉鎮]$/.test(place.replace(/^..[市縣]/, ''));
   lines.push(cases.length ? cases.slice(0, 3).map(c => waterCaseText_(c, { keys: [place, geo && geo.district], full, where })).join('\n\n')
+    : onlyArea ? '✅ 「' + place + '」中心的位置目前沒有停水公告；區裡面有些地方還是可能會停，請打路名再查一次，例：停水 太原路三段'
     : '✅ 目前台水沒有公告會影響這裡的停水或水壓降低。');
   lines.push('');
-  if (geo && /^[一-鿿]{1,3}[區鄉鎮]$/.test(place.replace(/^..[市縣]/, ''))) lines.push('（只打區名是用區的中心位置查，打路名會更準）');
+  if (geo && onlyArea && cases.length) lines.push('（只打區名可能只停區裡的一部分，打路名會更準）');
   lines.push('※ 位置是用地圖找的，實際以台水公告為準：' + WATER_MAP_URL);
   return lines.join('\n');
 }
