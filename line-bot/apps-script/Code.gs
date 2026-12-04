@@ -1818,7 +1818,9 @@ function handleShopGroup_(ev, uid) {
   if (r.restored) return done(`✅ 已恢復網站上的「${r.name}」（現在共 ${r.total} 家）\n👉 ${r.url}`);
   const s = r.shop;
   return done([
-    (r.updated ? '✅ 已更新網站上的特約商家' : '✅ 已上架到網站特約商家') + `（現在共 ${r.total} 家）`, '',
+    // 里長 12/5「日期還沒到的不要上架」：公告寫了之後才開始（例：1/1再上架、合約有效期 116/1/1 起）→ 網站到那天才顯示
+    (r.start ? `✅ 已${r.updated ? '更新' : '存好'}特約商家，${Number(r.start.slice(5, 7))}/${Number(r.start.slice(8, 10))}（${r.start.slice(0, 4)}）才會出現在網站（日期還沒到先不顯示）`
+      : (r.updated ? '✅ 已更新網站上的特約商家' : '✅ 已上架到網站特約商家') + `（現在共 ${r.total} 家）`), '',
     `${s.em} ${s.n}`, `🎁 ${s.o}`]
     .concat(s.note ? ['※ ' + s.note] : []).concat(s.a ? ['📍 ' + s.a] : [])
     .concat(s.tel ? ['📞 ' + s.tel] : []).concat(s.line ? ['💬 ' + s.lineLabel] : []).concat(s.g ? ['🗺 有地圖連結'] : [])
