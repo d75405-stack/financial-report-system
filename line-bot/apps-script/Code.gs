@@ -6318,6 +6318,12 @@ SCHEDULED_BROADCASTS.push({ id: 'new-friends-1204', at: '2026-12-04T00:00:00+08:
 // 里長 12/4「幫我設定他是快速報修議員」：許育璿議員本人 12/4 加了官方 LINE → 綁成許育璿議員服務處的報修窗口（部署時就做）
 SCHEDULED_BROADCASTS.push({ id: 'bind-rep-x-1204', at: '2026-12-04T20:00:00+08:00', until: '2026-12-05T12:00:00+08:00', title: '綁定許育璿議員服務處報修窗口', kind: 'bindRepName',
   rep: 'X', name: '許育璿' });
+// 里長 12/5「這家幫他補進去」：皮亮美妝洗鞋洗包維修（店家公開資料）
+SCHEDULED_BROADCASTS.push({ id: 'shop-add-piliang-1205', at: '2026-12-05T07:32:00+08:00', until: '2026-12-05T23:59:00+08:00', title: '特約商家上架 皮亮美妝洗鞋洗包維修', kind: 'shopAdd',
+  shop: { c: 'life', em: '👟', n: '皮亮美妝洗鞋洗包維修',
+    o: '休閒鞋／運動鞋清洗一律 200 元（不分材質）；包包清潔保養費用超過 1,000 元，該品項享 9 折',
+    note: '其他收費參考：補色修復另計、色移染色鞋 400 元／雙',
+    a: '406臺中市北屯區東山路一段303號', g: 'https://maps.app.goo.gl/Ljt429SbyzFSaGWs7' } });
 SCHEDULED_BROADCASTS.push({ id: 'quiet-catchup-1130', at: '2026-11-30T15:00:00+08:00', until: '2026-11-30T23:00:00+08:00', title: '選舉期間沒回的補傳公告', kind: 'quietCatchup' });
 SCHEDULED_BROADCASTS.push({ id: 'owner-campaign-schedule-full-1117', at: '2026-11-17T14:50:00+08:00', title: '掃街・路口拜票行程完整版', kind: 'chiefDriveImages',
   driveIds: ['1VLH-3XpyRwueqQ0gcNhaVJj2zXjOe8V_', '1BLkbtbYESWapwKxeh2VMzNl-RzD2AT8z'],
@@ -8115,6 +8121,25 @@ function runScheduledBroadcasts() {
           logShop_(prop_('SHOP_GROUP_ID') || '', '', '撤下特約 ' + b.name + '（里長請 Claude）', msg.split('\n')[0]);
         } catch (err) {
           msg = `⚠️ 特約商家「${b.name}」沒有撤下：${err.message}`;
+          props.setProperty(key, 'failed ' + now_() + ' ' + err.message);
+        }
+        notifyOwner_(msg);
+        return;
+      }
+      if (b.kind === 'shopAdd') {
+        // 里長傳來的特約商家資料，直接上架到網站（同名就是更新）；結果私訊里長
+        let msg;
+        try {
+          const r = ccsApi_('/api/shops', { action: 'add', shop: b.shop, by: '里長（Claude 代上架）' });
+          if (!r.ok) throw new Error(r.error || '沒有存成功');
+          const s = r.shop;
+          msg = [(r.start ? `✅ 已存好特約商家，${Number(r.start.slice(5, 7))}/${Number(r.start.slice(8, 10))} 才會出現在網站`
+            : (r.updated ? '✅ 已更新網站上的特約商家' : '✅ 已上架到網站特約商家') + `（現在共 ${r.total} 家）`), '',
+            `${s.em} ${s.n}`, `🎁 ${s.o}`].concat(s.note ? ['※ ' + s.note] : []).concat(s.a ? ['📍 ' + s.a] : [])
+            .concat(['📂 分類：' + (SHOP_CAT_NAMES[s.c] || s.c), '', '👉 ' + r.url, '', `發官方 LINE 公告：全全 公告特約 ${s.n}`]).join('\n');
+          props.setProperty(key, 'sent ' + now_());
+        } catch (err) {
+          msg = `⚠️ 特約商家「${b.shop.n}」沒有上架成功：${err.message}`;
           props.setProperty(key, 'failed ' + now_() + ' ' + err.message);
         }
         notifyOwner_(msg);
