@@ -402,6 +402,11 @@ function handleEvent_(ev) {
     reply_(ev.replyToken, [text_(cancelAsksText_(14))]);
     return;
   }
+  // 里長 12/4「有誰加官方line」：最近幾天加好友的人（預設 7 天，「新好友 30」看 30 天）
+  if ((m = t.match(NEW_FRIENDS_RE)) && isOwnerUser_(uid)) {
+    reply_(ev.replyToken, [text_(newFriendsText_(Math.min(Number(m[1]) || 7, 365)))]);
+    return;
+  }
   // 里長用預約編號幫里民取消（「查取消」列出來的編號）：取消預約 B…（不是自己的預約才走這裡）
   if ((m = t.match(/^取消預約\s*(B\d{10,})$/)) && isOwnerUser_(uid)) {
     const b = readAll_('諮詢預約').find(x => x.id === m[1]);
@@ -6284,6 +6289,8 @@ SCHEDULED_BROADCASTS.push({ id: 'lawyer-rule-all-1202', at: '2026-12-02T14:45:00
   button: { text: '免費律師諮詢，選時段預約 👇', label: '立即預約', page: 'booking' } });
 // 里長 12/2「有人私訊要取消法律諮詢嗎」：現在的名單先傳給里長一次（之後私訊輸入「查取消」隨時查）
 SCHEDULED_BROADCASTS.push({ id: 'cancel-asks-1202', at: '2026-12-02T20:55:00+08:00', until: '2026-12-02T23:30:00+08:00', title: '私訊要取消的名單（里長）', kind: 'cancelAsks' });
+// 里長 12/4「有誰加官方line」：現在的名單先傳給里長一次（之後私訊輸入「新好友」隨時查）
+SCHEDULED_BROADCASTS.push({ id: 'new-friends-1204', at: '2026-12-04T00:00:00+08:00', until: '2026-12-04T23:59:00+08:00', title: '最近加官方 LINE 的人（里長）', kind: 'newFriends' });
 SCHEDULED_BROADCASTS.push({ id: 'quiet-catchup-1130', at: '2026-11-30T15:00:00+08:00', until: '2026-11-30T23:00:00+08:00', title: '選舉期間沒回的補傳公告', kind: 'quietCatchup' });
 SCHEDULED_BROADCASTS.push({ id: 'owner-campaign-schedule-full-1117', at: '2026-11-17T14:50:00+08:00', title: '掃街・路口拜票行程完整版', kind: 'chiefDriveImages',
   driveIds: ['1VLH-3XpyRwueqQ0gcNhaVJj2zXjOe8V_', '1BLkbtbYESWapwKxeh2VMzNl-RzD2AT8z'],
@@ -8377,6 +8384,11 @@ function runScheduledBroadcasts() {
         try { r = aiHealthCheck_(); } catch (err) { r = '失敗 ' + err.message; }
         props.setProperty(key, 'sent ' + now_() + ' ' + String(r).slice(0, 200));
         try { append_('系統紀錄', { at: now_(), what: b.title, result: r }); } catch (_) { /* 記錄失敗不影響 */ }
+        return;
+      }
+      if (b.kind === 'newFriends') {
+        props.setProperty(key, 'sent ' + now_());
+        notifyOwner_(newFriendsText_(7) + '\n之後在官方 LINE 私訊輸入「新好友」就能隨時查。');
         return;
       }
       if (b.kind === 'cancelAsks') {
@@ -10805,6 +10817,36 @@ function syncGroupMembers_(onlyGroupId) {
     console.error('同步群組成員失敗：' + err.message);
   }
   return added;
+}
+
+/**
+ * 里長私訊「新好友」：最近 days 天加官方 LINE 好友的人（LINE 名稱、時間）；之前加過又回來的、加了又封鎖的會標出來。
+ * 只有里長／管理員能查（名單不放程式、不放公開紀錄）。
+ */
+const NEW_FRIENDS_RE = /^(?:新好友|新朋友|誰加好友|加好友名單|好友名單|有誰加了?(?:官方)?\s*line|誰加了?(?:官方)?\s*line)\s*(\d{1,3})?\s*天?$/i;
+function newFriendsText_(days) {
+  const since = Utilities.formatDate(new Date(Date.now() - days * 864e5), TZ, 'yyyy-MM-dd HH:mm');
+  const month = Utilities.formatDate(new Date(Date.now() - 30 * 864e5), TZ, 'yyyy-MM-dd HH:mm');
+  const rows = readAll_('好友紀錄').filter(r => r.userId);
+  const joins = rows.filter(r => r.event === '加入' && String(r.at) >= since);
+  const lastJoin = {};
+  joins.forEach(r => { lastJoin[r.userId] = r; });
+  const list = Object.keys(lastJoin).map(u => lastJoin[u]).sort((a, b) => String(b.at).localeCompare(String(a.at)));
+  const blocked = rows.filter(r => r.event === '封鎖' && String(r.at) >= since).length;
+  const month30 = Object.keys(rows.filter(r => r.event === '加入' && String(r.at) >= month).reduce((o, r) => (o[r.userId] = 1, o), {})).length;
+  const lines = ['👋 最近 ' + days + ' 天加官方 LINE 的人：' + list.length + ' 位' + (blocked ? '（同期間封鎖 ' + blocked + ' 次）' : '')];
+  if (!list.length) lines.push('', '這幾天沒有新加入的好友。');
+  else lines.push('');
+  list.slice(0, 40).forEach(r => {
+    const before = rows.some(x => x.userId === r.userId && x.event === '加入' && String(x.at) < String(r.at));
+    const after = rows.filter(x => x.userId === r.userId && String(x.at) > String(r.at)).pop();
+    lines.push('・' + String(r.at).slice(5, 16) + '　' + (r.displayName || '（LINE 名稱不明）') +
+      (before ? '（之前加過，又回來）' : '') + (after && after.event === '封鎖' ? '（後來封鎖了）' : ''));
+  });
+  if (list.length > 40) lines.push('（只列最近 40 位）');
+  if (days !== 30) lines.push('', '最近 30 天共 ' + month30 + ' 位加入。');
+  lines.push('', '輸入「新好友 30」可以看 30 天的名單。');
+  return lines.join('\n');
 }
 
 /** 記錄加入／封鎖官方帳號的人（試算表「好友紀錄」）。 */
