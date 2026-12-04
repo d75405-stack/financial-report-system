@@ -569,6 +569,8 @@ const REPAIR_REPS = [
   { key: 'L', name: '賴順仁議員服務處', short: '賴順仁議員', re: /賴順仁|賴議員/ },
   // 里長 11/3：「快速報修增加服務民意代表參選人段體佩」
   { key: 'D', name: '段體佩服務處', short: '段體佩', re: /段體佩/ },
+  // 里長 12/4：「幫我設定他是快速報修議員」（許育璿議員 12/4 加了官方 LINE，服務處人員還沒找好，先由議員本人當窗口）
+  { key: 'X', name: '許育璿議員服務處', short: '許育璿議員', re: /許育璿|許議員/ },
 ];
 // 綁定碼開頭的英文字（H-、Z-、L-、D-…）
 const REPAIR_CODE_RE = new RegExp('[' + REPAIR_REPS.map(r => r.key).join('') + ']\\s*[-－–]?\\s*[A-Z0-9]{5}', 'g');
@@ -1368,6 +1370,21 @@ function bindRepByIntro_(repKey, intro) {
   if (cands.length !== 1) return `⚠️ ${rep.name}報修窗口沒有自動綁定：找到 ${cands.length} 位自我介紹的人` +
     (cands.length ? `（${cands.map(c => c.displayName).join('、')}）` : '') + `。\n請輸入：報修窗口 同意 LINE名稱 ${rep.short.replace(/議員|立委/, '')}`;
   if (repairWindows_(rep.key).some(w => w.userId === cands[0].userId)) return `「${cands[0].displayName}」已經是${rep.name}的報修窗口了 👍`;
+  return bindRepairWindow_(rep, cands[0]);
+}
+
+/**
+ * 預約排程用：14 天內加好友或私訊過官方 LINE、LINE 名稱符合 nameRe 的人（民意代表本人加好友，沒傳綁定碼時）綁成 rep 的報修窗口。
+ * 剛好一位才綁；沒有或不只一位就請里長用「找好友」確認 LINE 名稱，再用「報修窗口 同意 LINE名稱 服務處」。
+ */
+function bindRepByName_(repKey, nameRe) {
+  const rep = REPAIR_REPS.find(r => r.key === repKey);
+  if (!rep) return '找不到服務處 ' + repKey;
+  const re = new RegExp(nameRe);
+  const cands = recentContacts_(14).filter(c => re.test(String(c.displayName || '')));
+  const who = rep.short.replace(/議員|立委/, '');
+  if (cands.length !== 1) return `⚠️ ${rep.name}報修窗口沒有自動綁定：最近 14 天加好友的人裡，LINE 名稱對得上的有 ${cands.length} 位` +
+    (cands.length ? `（${cands.map(c => c.displayName).join('、')}）` : '') + `。\n請先輸入「找好友 ${who}」或「新好友」確認他的 LINE 名稱，再輸入：報修窗口 同意 LINE名稱 ${who}`;
   return bindRepairWindow_(rep, cands[0]);
 }
 
@@ -4308,7 +4325,7 @@ function knowledgeExtra_() {
 }
 
 const KNOWLEDGE_EXTRA = [
-  ['快速報修（最新，以此為準）', '快速報修：路燈故障、剪草、修剪樹木、道路坑洞、水溝清理、環境清潔等，在官方 LINE 點選單「快速報修」或輸入「報修」，填類別、地點、狀況說明，可以附照片和定位。送出後由莊晴全分派給黃健豪立委服務處、曾朝榮議員服務處、賴順仁議員服務處、段體佩服務處或莊晴全服務團隊處理，處理完成會用 LINE 通知報修人。處理進度公開在 https://ccs2024taiwan.pages.dev/repair/ （顯示類別、地點、處理單位、進度，也公開里民附的照片和服務處處理完成的照片，讓大家看處理前後的差別；不顯示報修人姓名電話）。輸入「我的報修」可以看自己報修的進度。'],
+  ['快速報修（最新，以此為準）', '快速報修：路燈故障、剪草、修剪樹木、道路坑洞、水溝清理、環境清潔等，在官方 LINE 點選單「快速報修」或輸入「報修」，填類別、地點、狀況說明，可以附照片和定位。送出後由莊晴全分派給黃健豪立委服務處、曾朝榮議員服務處、賴順仁議員服務處、段體佩服務處、許育璿議員服務處或莊晴全服務團隊處理，處理完成會用 LINE 通知報修人。處理進度公開在 https://ccs2024taiwan.pages.dev/repair/ （顯示類別、地點、處理單位、進度，也公開里民附的照片和服務處處理完成的照片，讓大家看處理前後的差別；不顯示報修人姓名電話）。輸入「我的報修」可以看自己報修的進度。'],
   ['集章兌換規則（最新，以此為準）', '集印章活動：集滿 5 顆印章可以換一種獎品，集滿 10 顆印章可以再換一種獎品（兩種都集到就能換兩次），5、10 顆的獎品在惠宇開朗兌換，10/18(日) 14:00–16:00，換完為止。集滿 15 顆印章可以換抽獎券，抽獎券也是在惠宇開朗換。抽獎在 10/18(日) 晚上裕國豐展的變裝大賽進行中開獎（變裝大賽 18:00 開始），抽獎券請保管好。'],
   ['集章地圖卡發放位置（最新，以此為準）', '紙本「集章地圖卡」（集章圖紙）10/12（一）起開始發放，限量 500 份，發完為止；共 15 處發放，任一處都可以拿：裕國豐展、惠宇開朗、總太聚作、總太2020、總太悅來、總太共好、總太美樂地、八月小確幸、敬甜點、簇新美學、全家太順店、臥野、御脊傳統整復推拿、中醫大市立醫院、全聯建和店。在官方 LINE 輸入「集章」也查得到。集章點與路線：https://ccs2024taiwan.pages.dev/map/'],
   ['查詢報名（最新，以此為準）', '想知道有沒有報名成功、繳費了沒：① 活動網站查詢報名頁 https://ccs2024taiwan.pages.dev/signup/check/ ，填報名時的姓名和電話，四個活動一次查；② 在官方 LINE 私訊輸入「查詢報名 姓名 電話」，綁定後繳費提醒和報名完成通知都會用 LINE 發送。'],
@@ -6296,6 +6313,9 @@ SCHEDULED_BROADCASTS.push({ id: 'lawyer-rule-all-1202', at: '2026-12-02T14:45:00
 SCHEDULED_BROADCASTS.push({ id: 'cancel-asks-1202', at: '2026-12-02T20:55:00+08:00', until: '2026-12-02T23:30:00+08:00', title: '私訊要取消的名單（里長）', kind: 'cancelAsks' });
 // 里長 12/4「有誰加官方line」：現在的名單先傳給里長一次（之後私訊輸入「新好友」隨時查）
 SCHEDULED_BROADCASTS.push({ id: 'new-friends-1204', at: '2026-12-04T00:00:00+08:00', until: '2026-12-04T23:59:00+08:00', title: '最近加官方 LINE 的人（里長）', kind: 'newFriends' });
+// 里長 12/4「幫我設定他是快速報修議員」：許育璿議員本人 12/4 加了官方 LINE → 綁成許育璿議員服務處的報修窗口（部署時就做）
+SCHEDULED_BROADCASTS.push({ id: 'bind-rep-x-1204', at: '2026-12-04T20:00:00+08:00', until: '2026-12-05T12:00:00+08:00', title: '綁定許育璿議員服務處報修窗口', kind: 'bindRepName',
+  rep: 'X', name: '許育璿' });
 SCHEDULED_BROADCASTS.push({ id: 'quiet-catchup-1130', at: '2026-11-30T15:00:00+08:00', until: '2026-11-30T23:00:00+08:00', title: '選舉期間沒回的補傳公告', kind: 'quietCatchup' });
 SCHEDULED_BROADCASTS.push({ id: 'owner-campaign-schedule-full-1117', at: '2026-11-17T14:50:00+08:00', title: '掃街・路口拜票行程完整版', kind: 'chiefDriveImages',
   driveIds: ['1VLH-3XpyRwueqQ0gcNhaVJj2zXjOe8V_', '1BLkbtbYESWapwKxeh2VMzNl-RzD2AT8z'],
@@ -8237,6 +8257,12 @@ function runScheduledBroadcasts() {
         // 律師群組有人問了、當時還沒有自動回覆：補回答一次
         const ok = notifyLawyerGroup_((b.prefix || '') + lawyerDayAnswerText_(b.date || ymdAfter_(0)));
         props.setProperty(key, (ok ? 'sent ' : 'failed ') + now_());
+        return;
+      }
+      if (b.kind === 'bindRepName') {
+        const r = bindRepByName_(b.rep, b.name);
+        props.setProperty(key, 'sent ' + now_() + ' ' + String(r).slice(0, 120));
+        notifyOwner_('🔧 ' + r + '\n\n輸入「報修窗口」可以看每個服務處的綁定碼和綁定的人。');
         return;
       }
       if (b.kind === 'bindRepIntro') {
