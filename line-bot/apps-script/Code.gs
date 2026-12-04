@@ -407,6 +407,11 @@ function handleEvent_(ev) {
     reply_(ev.replyToken, [text_(newFriendsText_(Math.min(Number(m[1]) || 7, 365)))]);
     return;
   }
+  // 里長 12/4「有這位嗎」：用 LINE 名稱找好友（「找好友 名字」）
+  if ((m = t.match(FIND_FRIEND_RE)) && isOwnerUser_(uid)) {
+    reply_(ev.replyToken, [text_(findFriendText_(m[1]))]);
+    return;
+  }
   // 里長用預約編號幫里民取消（「查取消」列出來的編號）：取消預約 B…（不是自己的預約才走這裡）
   if ((m = t.match(/^取消預約\s*(B\d{10,})$/)) && isOwnerUser_(uid)) {
     const b = readAll_('諮詢預約').find(x => x.id === m[1]);
@@ -10847,6 +10852,32 @@ function newFriendsText_(days) {
   if (days !== 30) lines.push('', '最近 30 天共 ' + month30 + ' 位加入。');
   lines.push('', '輸入「新好友 30」可以看 30 天的名單。');
   return lines.join('\n');
+}
+
+/** 里長私訊「找好友 名字」：LINE 名稱有這幾個字的好友，現在還是不是好友、什麼時候加的；找不到時列今天加入的人。 */
+const FIND_FRIEND_RE = /^(?:找好友|查好友|有沒有加好友|有沒有加)\s*(\S.{0,19})$/;
+function findFriendText_(name) {
+  const kw = String(name).replace(/\s+/g, '').replace(/[@＠].*$/, '').toLowerCase();
+  const rows = readAll_('好友紀錄').filter(r => r.userId);
+  const hit = {};
+  rows.forEach(r => { if (String(r.displayName || '').replace(/\s+/g, '').toLowerCase().indexOf(kw) >= 0) hit[r.userId] = 1; });
+  const ids = Object.keys(hit);
+  const when = r => String(r.at).slice(5, 16);
+  if (ids.length && kw) {
+    const lines = ['🔍 LINE 名稱有「' + kw + '」的：' + ids.length + ' 位'];
+    ids.slice(0, 10).forEach(u => {
+      const mine = rows.filter(r => r.userId === u), last = mine[mine.length - 1];
+      const firstJoin = mine.find(r => r.event === '加入');
+      lines.push('・' + (last.displayName || mine.map(r => r.displayName).filter(Boolean).pop()) + '：' +
+        (last.event === '封鎖' ? when(last) + ' 封鎖了 ❌' : '目前是好友 ✅（' + when(firstJoin || last) + ' 加入）'));
+    });
+    return lines.join('\n');
+  }
+  const today = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd');
+  const todays = rows.filter(r => r.event === '加入' && String(r.at).slice(0, 10) === today);
+  return ['🔍 找不到 LINE 名稱有「' + kw + '」的好友。', '他的 LINE 名稱可能不一樣（例如英文、暱稱），或是加好友時沒記到。', '',
+    todays.length ? '今天加入的有：\n' + todays.map(r => '・' + when(r) + '　' + (r.displayName || '（LINE 名稱不明）')).join('\n') : '今天沒有人加入。',
+    '', '也可以輸入「新好友」看最近 7 天的名單。'].join('\n');
 }
 
 /** 記錄加入／封鎖官方帳號的人（試算表「好友紀錄」）。 */
