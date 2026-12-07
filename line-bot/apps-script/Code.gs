@@ -5005,7 +5005,7 @@ function waterCase_(no, kind, s, e, o, type) {
     area: (clean(kind === '降壓' ? o['降壓地區'] : o['停水地區']) || n.area || '').slice(0, 500),
     reason: (clean(kind === '降壓' ? o['降壓原因'] : o['停水原因']) || n.reason || '').slice(0, 160),
     office: ([clean(o['區處']), clean(o['場所'])].filter(Boolean).join(' ') || n.office || '').slice(0, 40),
-    phone: phone.slice(0, 20), houses: (n.houses || (houses ? houses + ' 戶' : '')).slice(0, 30),
+    phone: phone.slice(0, 20), houses: (n.houses || (Number(houses.replace(/[^\d]/g, '')) > 0 ? houses + ' 戶' : '')).slice(0, 30),   // 台水寫 0 戶（臨時查修常這樣）就不顯示
   };
 }
 
