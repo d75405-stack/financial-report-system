@@ -910,6 +910,32 @@ function assignRepair_(r, rep, replace) {
   ];
 }
 
+/**
+ * 里長「報修催辦 F0008 黃健豪」（里長 12/8「F0008 重新問黃健豪團隊」）：把案件重新傳給這個服務處的窗口，問處理進度；
+ * 沒寫服務處就問這件所有負責的服務處。窗口點「更新進度」「已處理完成」就會更新網站、通知里民。回傳給里長的訊息。
+ */
+function repairAskRep_(r, repArg) {
+  if (r.status !== '處理中') return `${r.id} 現在是「${r.status}」，不用催辦。`;
+  const reps = (repArg ? [repArg] : repairRepNames_(r).map(n => REPAIR_REPS.find(x => x.name === n))).filter(x => x && x !== REPAIR_SELF);
+  if (!reps.length) return `${r.id} 沒有交給民意代表服務處（現在：${r.rep || '未分派'}）。`;
+  const days = r.assignedAt ? Math.floor((Date.now() - new Date(String(r.assignedAt).replace(' ', 'T') + ':00+08:00').getTime()) / 864e5) : 0;
+  const last = repairLog_(r).slice(-1)[0];
+  const out = reps.map(rep => {
+    if (!repairHasRep_(r, rep.name)) return `・${rep.name}：${r.id} 沒有交給他們（現在：${r.rep}），要先「報修分派 ${r.id} ${rep.short}」。`;
+    const ws = repairWindows_(rep.key);
+    if (!ws.length) return `・${rep.name}：還沒有人綁定報修窗口，請直接聯絡他們。`;
+    const title = `🔔 ${rep.short}您好，想請問 ${r.id} 的處理進度` + (days ? `（轉交 ${days} 天，` : '（') + (last ? '上次進度：' + String(last.at).slice(5, 10) + '）' : '還沒有進度回報）');
+    const sent = pushRepair_(ws.map(w => w.userId),
+      repairFlex_(r, title, [{ label: '📝 更新進度', text: `報修進度 ${r.id}` }, { label: '✅ 已處理完成', text: `報修完成 ${r.id}` },
+        { label: '📷 傳處理照片', text: `報修照片 ${r.id}` }], true, prop_('LIFF_ID') ? [{ label: '📋 我的案件（網頁）', uri: liffUrl_('work') }] : []),
+      repairText_(r, title, true) + `\n\n有進度請輸入：報修進度 ${r.id} 進度內容\n處理完請輸入：報修完成 ${r.id} 處理說明`);
+    return sent ? `・${rep.name}：已用 LINE 傳給 ${sent} 位窗口（${ws.map(w => w.displayName || 'LINE 用戶').join('、')}）` : `・${rep.name}：⚠️ LINE 沒送出去，請直接聯絡他們。`;
+  });
+  auditRepair_(r.id, '', '催辦', r.rep, reps.map(x => x.name).join('、'));
+  return [`🔔 ${r.id}（${r.category}｜${r.location}）已重新詢問處理進度：`].concat(out)
+    .concat(['', '他們點「更新進度」或「已處理完成」，網站會更新，也會通知您和報修的里民。']).join('\n');
+}
+
 /** 拿掉一個一起處理的服務處（通知被拿掉的窗口不用處理了）；拿光了就回到待分派。回傳給里長的訊息。 */
 function unassignRepair_(r, rep, uid) {
   if (r.status !== '處理中' || !repairHasRep_(r, rep.name)) return `${r.id} 沒有交給 ${rep.name}。` + (r.rep ? `（現在：${r.rep}）` : '');
@@ -1453,6 +1479,14 @@ function handleRepairText_(ev, uid, t) {
   if ((m = t.match(CNY_OWNER_RE))) {
     if (!isOwnerUser_(uid)) return false;
     reply_(ev.replyToken, [text_(cnyOwnerCommand_(m))]);
+    return true;
+  }
+  // 里長 12/8：「報修催辦 F0008 黃健豪」重新問服務處處理進度（沒寫服務處＝問這件所有負責的服務處）
+  if ((m = t.match(/^報修(?:催辦|催|詢問|問進度)\s*([Ff]?\s*\d{1,4})\s*(.*)$/))) {
+    if (!isOwnerUser_(uid)) return false;
+    const r = findRepair_(m[1]);
+    const repArg = m[2].trim() ? REPAIR_REPS.find(x => x.re.test(m[2])) : null;
+    reply_(ev.replyToken, [text_(!r ? '找不到 ' + m[1] + ' 這件報修。' : m[2].trim() && !repArg ? '找不到「' + m[2].trim() + '」這個服務處。' : repairAskRep_(r, repArg))]);
     return true;
   }
   if ((m = t.match(/^報修窗口\s*(?:同意|綁定|核准)\s*(.+)$/))) {
@@ -6337,6 +6371,8 @@ SCHEDULED_BROADCASTS.push({ id: 'repair-detail-f0008-1208', at: '2026-12-08T14:5
 // 里長 12/8「F0010內容不清楚無法處理」
 SCHEDULED_BROADCASTS.push({ id: 'repair-decline-f0010-1208', at: '2026-12-08T14:50:00+08:00', until: '2026-12-08T23:59:00+08:00', title: 'F0010 設為不處理', kind: 'repairDecline', repair: 'F0010',
   note: '報修內容不清楚，無法處理（歡迎補充地點、狀況和照片後重新報修）' });
+// 里長 12/8「F0008重新問黃健豪團隊」
+SCHEDULED_BROADCASTS.push({ id: 'repair-ask-f0008-h-1208', at: '2026-12-08T15:00:00+08:00', until: '2026-12-08T21:00:00+08:00', title: 'F0008 詢問黃健豪服務處進度', kind: 'repairAsk', repair: 'F0008', rep: 'H' });
 SCHEDULED_BROADCASTS.push({ id: 'quiet-catchup-1130', at: '2026-11-30T15:00:00+08:00', until: '2026-11-30T23:00:00+08:00', title: '選舉期間沒回的補傳公告', kind: 'quietCatchup' });
 SCHEDULED_BROADCASTS.push({ id: 'owner-campaign-schedule-full-1117', at: '2026-11-17T14:50:00+08:00', title: '掃街・路口拜票行程完整版', kind: 'chiefDriveImages',
   driveIds: ['1VLH-3XpyRwueqQ0gcNhaVJj2zXjOe8V_', '1BLkbtbYESWapwKxeh2VMzNl-RzD2AT8z'],
@@ -8455,6 +8491,12 @@ function runScheduledBroadcasts() {
         try { r = aiHealthCheck_(); } catch (err) { r = '失敗 ' + err.message; }
         props.setProperty(key, 'sent ' + now_() + ' ' + String(r).slice(0, 200));
         try { append_('系統紀錄', { at: now_(), what: b.title, result: r }); } catch (_) { /* 記錄失敗不影響 */ }
+        return;
+      }
+      if (b.kind === 'repairAsk') {
+        const r = findRepair_(b.repair);
+        props.setProperty(key, 'sent ' + now_());
+        notifyOwner_(r ? repairAskRep_(r, REPAIR_REPS.find(x => x.key === b.rep) || null) + '\n\n之後要再問：報修催辦 編號 服務處（例：報修催辦 ' + r.id + ' 黃健豪）' : '找不到 ' + b.repair + ' 這件報修。');
         return;
       }
       if (b.kind === 'repairDetail') {
