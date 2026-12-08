@@ -6373,6 +6373,9 @@ SCHEDULED_BROADCASTS.push({ id: 'repair-decline-f0010-1208', at: '2026-12-08T14:
   note: '報修內容不清楚，無法處理（歡迎補充地點、狀況和照片後重新報修）' });
 // 里長 12/8「F0008重新問黃健豪團隊」
 SCHEDULED_BROADCASTS.push({ id: 'repair-ask-f0008-h-1208', at: '2026-12-08T15:00:00+08:00', until: '2026-12-08T21:00:00+08:00', title: 'F0008 詢問黃健豪服務處進度', kind: 'repairAsk', repair: 'F0008', rep: 'H' });
+// 里長 12/8（F0030 網站截圖）「這應該是處理好了」→ 標記完成（通知報修的里民、網站顯示已完成）
+SCHEDULED_BROADCASTS.push({ id: 'repair-complete-f0030-1208', at: '2026-12-08T16:25:00+08:00', until: '2026-12-08T22:00:00+08:00', title: 'F0030 標記完成', kind: 'repairComplete', repair: 'F0030',
+  note: '經里長確認，坑洞已改善完成' });
 SCHEDULED_BROADCASTS.push({ id: 'quiet-catchup-1130', at: '2026-11-30T15:00:00+08:00', until: '2026-11-30T23:00:00+08:00', title: '選舉期間沒回的補傳公告', kind: 'quietCatchup' });
 SCHEDULED_BROADCASTS.push({ id: 'owner-campaign-schedule-full-1117', at: '2026-11-17T14:50:00+08:00', title: '掃街・路口拜票行程完整版', kind: 'chiefDriveImages',
   driveIds: ['1VLH-3XpyRwueqQ0gcNhaVJj2zXjOe8V_', '1BLkbtbYESWapwKxeh2VMzNl-RzD2AT8z'],
