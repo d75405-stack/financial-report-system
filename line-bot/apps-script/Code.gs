@@ -407,6 +407,12 @@ function handleEvent_(ev) {
     reply_(ev.replyToken, [text_(newFriendsText_(Math.min(Number(m[1]) || 7, 365)))]);
     return;
   }
+  // 里長 12/8「F0008 報修的人還有加官方LINE嗎」：一件報修的完整資料、處理紀錄、報修人還是不是好友（「查報修 F0008」）
+  if ((m = t.match(REPAIR_DETAIL_RE)) && isOwnerUser_(uid)) {
+    const r = findRepair_(m[1]);
+    reply_(ev.replyToken, [text_(r ? repairDetailText_(r) : '找不到 ' + m[1] + ' 這件報修。')]);
+    return;
+  }
   // 里長 12/4「有這位嗎」：用 LINE 名稱找好友（「找好友 名字」）
   if ((m = t.match(FIND_FRIEND_RE)) && isOwnerUser_(uid)) {
     reply_(ev.replyToken, [text_(findFriendText_(m[1]))]);
@@ -1065,7 +1071,7 @@ function handleRepairNoteText_(ev, uid, t) {
   const id = cache.get('rnote_' + uid);
   if (!id) return false;
   // 其他指令照常處理（不要被當成進度）
-  if (new RegExp('^(' + ASSISTANT_NAME + '|報修|快速報修|我的|律師|預約|網站公告|公告|額度|查詢|開放|關閉|說明)').test(t) || REPAIR_LIST_RE.test(t)) return false;
+  if (new RegExp('^(' + ASSISTANT_NAME + '|報修|快速報修|我的|律師|預約|網站公告|公告|額度|查詢|開放|關閉|說明|查報修|查取消|新好友|找好友|取消預約|停水)').test(t) || REPAIR_LIST_RE.test(t)) return false;
   cache.remove('rnote_' + uid);
   if (/^(取消|算了|不用了?|不更新)$/.test(t)) {
     reply_(ev.replyToken, [text_('好的，沒有更新進度。')]);
@@ -6326,6 +6332,11 @@ SCHEDULED_BROADCASTS.push({ id: 'shop-add-piliang-1205', at: '2026-12-05T07:32:0
     o: '休閒鞋／運動鞋清洗一律 200 元（不分材質）；包包清潔保養費用超過 1,000 元，該品項享 9 折',
     note: '其他收費參考：補色修復另計、色移染色鞋 400 元／雙',
     a: '406臺中市北屯區東山路一段303號', g: 'https://maps.app.goo.gl/Ljt429SbyzFSaGWs7' } });
+// 里長 12/8「F0008 報修的人還有加官方LINE嗎」：查好傳給里長
+SCHEDULED_BROADCASTS.push({ id: 'repair-detail-f0008-1208', at: '2026-12-08T14:50:00+08:00', until: '2026-12-08T23:59:00+08:00', title: 'F0008 報修人還是不是好友（里長）', kind: 'repairDetail', repair: 'F0008' });
+// 里長 12/8「F0010內容不清楚無法處理」
+SCHEDULED_BROADCASTS.push({ id: 'repair-decline-f0010-1208', at: '2026-12-08T14:50:00+08:00', until: '2026-12-08T23:59:00+08:00', title: 'F0010 設為不處理', kind: 'repairDecline', repair: 'F0010',
+  note: '報修內容不清楚，無法處理（歡迎補充地點、狀況和照片後重新報修）' });
 SCHEDULED_BROADCASTS.push({ id: 'quiet-catchup-1130', at: '2026-11-30T15:00:00+08:00', until: '2026-11-30T23:00:00+08:00', title: '選舉期間沒回的補傳公告', kind: 'quietCatchup' });
 SCHEDULED_BROADCASTS.push({ id: 'owner-campaign-schedule-full-1117', at: '2026-11-17T14:50:00+08:00', title: '掃街・路口拜票行程完整版', kind: 'chiefDriveImages',
   driveIds: ['1VLH-3XpyRwueqQ0gcNhaVJj2zXjOe8V_', '1BLkbtbYESWapwKxeh2VMzNl-RzD2AT8z'],
@@ -8444,6 +8455,24 @@ function runScheduledBroadcasts() {
         try { r = aiHealthCheck_(); } catch (err) { r = '失敗 ' + err.message; }
         props.setProperty(key, 'sent ' + now_() + ' ' + String(r).slice(0, 200));
         try { append_('系統紀錄', { at: now_(), what: b.title, result: r }); } catch (_) { /* 記錄失敗不影響 */ }
+        return;
+      }
+      if (b.kind === 'repairDetail') {
+        const r = findRepair_(b.repair);
+        props.setProperty(key, 'sent ' + now_());
+        notifyOwner_(r ? repairDetailText_(r) + '\n\n之後在官方 LINE 私訊輸入「查報修 編號」就能隨時查。' : '找不到 ' + b.repair + ' 這件報修。');
+        return;
+      }
+      if (b.kind === 'repairDecline') {
+        // 里長交代設為不處理（等於里長輸入「報修不處理 編號 原因」）：網站不顯示，里民在「我的報修」看得到原因
+        const r = findRepair_(b.repair);
+        if (!r) { props.setProperty(key, 'skipped ' + now_() + ' 找不到'); notifyOwner_('⚠️ 找不到 ' + b.repair + '，沒有設為不處理。'); return; }
+        if (r.status === '不處理') { props.setProperty(key, 'skipped ' + now_() + ' 已經是不處理'); return; }
+        update_('報修', r._row, { status: '不處理', updatedAt: now_(), repNote: String(b.note).slice(0, 300) });
+        clearRepairCache_();
+        auditRepair_(r.id, '', '設為不處理', r.status, '不處理：' + b.note);
+        props.setProperty(key, 'sent ' + now_());
+        notifyOwner_(`✅ 已把 ${r.id}（${r.category}｜${r.location}）設為不處理：${b.note}\n網站進度不會再顯示；報修人在「我的報修」看得到原因（沒有另外發 LINE 通知他）。\n要改回來請跟 Claude 說。`);
         return;
       }
       if (b.kind === 'newFriends') {
@@ -10907,6 +10936,29 @@ function newFriendsText_(days) {
   if (days !== 30) lines.push('', '最近 30 天共 ' + month30 + ' 位加入。');
   lines.push('', '輸入「新好友 30」可以看 30 天的名單。');
   return lines.join('\n');
+}
+
+/** 里長私訊「查報修 F0008」：完整內容（含報修人）、交給誰、處理紀錄、照片數，和報修人現在還是不是官方 LINE 好友。只有里長／管理員能查。 */
+const REPAIR_DETAIL_RE = /^(?:查報修|報修詳情|報修內容|查詢報修)\s*([Ff]?\s*\d{1,4})$/;
+function repairDetailText_(r) {
+  const log = repairLog_(r);
+  const lines = ['🔧 ' + r.id + '｜' + r.status].concat(repairLines_(r, true));
+  lines.push('🏢 交給：' + (r.rep || '（還沒分派）') + (r.assignedAt ? '（' + String(r.assignedAt).slice(5, 16) + ' 分派）' : ''));
+  lines.push(log.length ? '📋 處理紀錄：\n' + log.map(x => '・' + String(x.at).slice(5, 16) + ' ' + x.by + '：' + x.text + (x.done ? '（完成）' : '')).join('\n')
+    : '📋 處理紀錄：服務處還沒有回報任何進度');
+  if (r.status === '不處理' && r.repNote) lines.push('🚫 不處理：' + r.repNote);
+  lines.push('📷 報修照片 ' + repairPhotoIds_(r).length + ' 張／處理照片 ' + repairDonePhotoIds_(r).length + ' 張');
+  lines.push('', '💬 ' + repairReporterLine_(r));
+  return lines.join('\n');
+}
+/** 報修人現在還是不是官方 LINE 好友（LINE 查得到他的資料＝還是好友；封鎖或刪除就查不到）。 */
+function repairReporterLine_(r) {
+  if (!r.userId) return '這件不是從官方 LINE 報修的，沒辦法查 LINE。';
+  const name = lineDisplayName_(r.userId);
+  if (name) return '報修人還是官方 LINE 好友 ✅（LINE 名稱：' + name + '）。處理完成時會用 LINE 通知他。';
+  const blk = readAll_('好友紀錄').filter(x => x.userId === r.userId && x.event === '封鎖').pop();
+  return '報修人已經不是官方 LINE 好友 ❌' + (blk ? '（' + String(blk.at).slice(5, 16) + ' 封鎖或刪除）' : '（封鎖或刪除了）') +
+    '，處理完成的 LINE 通知送不到' + (r.phone ? '，要聯絡請打電話' : '') + '。';
 }
 
 /** 里長私訊「找好友 名字」：LINE 名稱有這幾個字的好友，現在還是不是好友、什麼時候加的；找不到時列今天加入的人。 */
