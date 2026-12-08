@@ -6386,6 +6386,8 @@ SCHEDULED_BROADCASTS.push({ id: 'repair-ask-f0027-h-1208', at: '2026-12-08T16:30
 SCHEDULED_BROADCASTS.push({ id: 'repair-ask-f0019-l-1208', at: '2026-12-08T16:40:00+08:00', until: '2026-12-08T22:00:00+08:00', title: 'F0019 詢問賴順仁服務處後續', kind: 'repairAsk', repair: 'F0019', rep: 'L' });
 SCHEDULED_BROADCASTS.push({ id: 'repair-complete-f0011-1208', at: '2026-12-08T16:40:00+08:00', until: '2026-12-08T22:00:00+08:00', title: 'F0011 標記完成（私人土地轉 1999）', kind: 'repairComplete', repair: 'F0011',
   note: '這塊是私人土地，服務處沒辦法直接處理，請撥 1999 臺中市民專線通報（市府會通知地主改善），經里長確認結案' });
+// 里長 12/8「F0021問賴順仁議員服務處」
+SCHEDULED_BROADCASTS.push({ id: 'repair-ask-f0021-l-1208', at: '2026-12-08T16:36:00+08:00', until: '2026-12-08T22:00:00+08:00', title: 'F0021 詢問賴順仁服務處', kind: 'repairAsk', repair: 'F0021', rep: 'L' });
 SCHEDULED_BROADCASTS.push({ id: 'quiet-catchup-1130', at: '2026-11-30T15:00:00+08:00', until: '2026-11-30T23:00:00+08:00', title: '選舉期間沒回的補傳公告', kind: 'quietCatchup' });
 SCHEDULED_BROADCASTS.push({ id: 'owner-campaign-schedule-full-1117', at: '2026-11-17T14:50:00+08:00', title: '掃街・路口拜票行程完整版', kind: 'chiefDriveImages',
   driveIds: ['1VLH-3XpyRwueqQ0gcNhaVJj2zXjOe8V_', '1BLkbtbYESWapwKxeh2VMzNl-RzD2AT8z'],
