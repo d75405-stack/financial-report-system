@@ -6376,6 +6376,12 @@ SCHEDULED_BROADCASTS.push({ id: 'repair-ask-f0008-h-1208', at: '2026-12-08T15:00
 // 里長 12/8（F0030 網站截圖）「這應該是處理好了」→ 標記完成（通知報修的里民、網站顯示已完成）
 SCHEDULED_BROADCASTS.push({ id: 'repair-complete-f0030-1208', at: '2026-12-08T16:25:00+08:00', until: '2026-12-08T22:00:00+08:00', title: 'F0030 標記完成', kind: 'repairComplete', repair: 'F0030',
   note: '經里長確認，坑洞已改善完成' });
+// 里長 12/8（網站截圖）：F0029「這也處理好了，因為有車牌號碼無法請環保局報廢處理」、F0022「私人土地無法處理，所以也算處理好了」→ 標記完成；F0027「問一下立委團隊」
+SCHEDULED_BROADCASTS.push({ id: 'repair-complete-f0029-1208', at: '2026-12-08T16:30:00+08:00', until: '2026-12-08T22:00:00+08:00', title: 'F0029 標記完成', kind: 'repairComplete', repair: 'F0029',
+  note: '經查這台車有車牌、不是報廢車輛，無法請環保局報廢處理，經里長確認結案' });
+SCHEDULED_BROADCASTS.push({ id: 'repair-complete-f0022-1208', at: '2026-12-08T16:30:00+08:00', until: '2026-12-08T22:00:00+08:00', title: 'F0022 標記完成', kind: 'repairComplete', repair: 'F0022',
+  note: '這盞路燈在私人土地上，市府不進行維修（建議住戶自行維修），經里長確認結案' });
+SCHEDULED_BROADCASTS.push({ id: 'repair-ask-f0027-h-1208', at: '2026-12-08T16:30:00+08:00', until: '2026-12-08T22:00:00+08:00', title: 'F0027 詢問黃健豪服務處進度', kind: 'repairAsk', repair: 'F0027', rep: 'H' });
 SCHEDULED_BROADCASTS.push({ id: 'quiet-catchup-1130', at: '2026-11-30T15:00:00+08:00', until: '2026-11-30T23:00:00+08:00', title: '選舉期間沒回的補傳公告', kind: 'quietCatchup' });
 SCHEDULED_BROADCASTS.push({ id: 'owner-campaign-schedule-full-1117', at: '2026-11-17T14:50:00+08:00', title: '掃街・路口拜票行程完整版', kind: 'chiefDriveImages',
   driveIds: ['1VLH-3XpyRwueqQ0gcNhaVJj2zXjOe8V_', '1BLkbtbYESWapwKxeh2VMzNl-RzD2AT8z'],
