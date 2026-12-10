@@ -208,6 +208,7 @@ const HELP_TEXT = [
   '・我的預約：看自己的律師諮詢預約',
   '・垃圾車：廍子里垃圾車今天幾點來（加路名更準，例：垃圾車 太和三街）',
   '・停水：廍子里最近有沒有停水（台水公告）；查其他地方打「停水 路名」，例：停水 太原路三段',
+  '・活動：最近的每月活動（時間、地點、報名連結）',
   '',
   '🏡 廍子里大小事：特約商家、免費律師諮詢、快速報修、在地生活資訊',
   '👉 https://ccs2024taiwan.pages.dev/',
@@ -341,6 +342,11 @@ function handleEvent_(ev) {
   // 停水（里長 12/2）：台水公告裡會影響廍子里的停水、降壓
   if (waterQuestion_(t)) {
     reply_(ev.replyToken, [text_(waterAnswerText_(t))]);
+    return;
+  }
+  // 問活動（里長 12/10）：網站每月活動裡還沒結束的
+  if (eventQuestion_(t)) {
+    reply_(ev.replyToken, [text_(eventsAnswerText_())]);
     return;
   }
 
@@ -3058,7 +3064,7 @@ const PRIVATE_CANNED_DEFAULT = [
   '・🚛 垃圾車幾點來、💧 停水通知、🧧 春節商家懶人包、每月活動',
   '👉 https://ccs2024taiwan.pages.dev/',
   '',
-  '📋 可以直接輸入：公告、報修、律師諮詢、垃圾車、停水',
+  '📋 可以直接輸入：公告、報修、律師諮詢、垃圾車、停水、活動',
   '',
   '廍子里大小事社群 敬上',
 ].join('\n');
@@ -4032,6 +4038,7 @@ function handleAssistant_(ev, uid, member, text, inGroup) {
   if (typhoonQuestion_(q)) return reply_(ev.replyToken, typhoonMessages_());
   if (garbageQuestion_(q)) return reply_(ev.replyToken, [text_(garbageAnswerText_(q))]);
   if (waterQuestion_(q)) return reply_(ev.replyToken, [text_(waterAnswerText_(q))]);
+  if (eventQuestion_(q)) return reply_(ev.replyToken, [text_(eventsAnswerText_())]);
   const ar = autoReplyFor_(q);
   if (ar) return reply_(ev.replyToken, ar);
   // 群組裡一律當成一般里民，避免把內部資料或個資回覆到群組
@@ -5298,6 +5305,63 @@ function waterNotify_(c, mode) {
   const res = lineApi_('message/push', { to: g.groupId, messages: [text_(msg)] });
   if (!res.ok) { notifyOwner_('⚠️ 停水通知沒有發到管理群（' + res.code + '），內容如下：\n\n' + msg); return; }
   notifyOwner_('✅ 已在「' + g.groupName + '」發停水' + (mode === 'remind' ? '提醒' : '通知') + '（' + waterWhen_(c.startMs) + ' 起）');
+}
+
+// ───────────────────────── 每月活動（里長 12/10「官方 LINE 若有問活動，提供每月活動資訊」） ─────────────────────────
+// 網站 /events/ 的活動：站主直接上架的（建置時輸出的 /events-static.json）＋里民投稿審核過的（/api/posts?kind=event）。
+// 已經結束的不列（有 until 看 until，沒有就看結束日期那天過完）。快取 10 分鐘。
+const EVENTS_WEB_URL = 'https://ccs2024taiwan.pages.dev/events/';
+const EVENT_Q_RE = /活動|聖誕|派對|市集|講座|親子|好玩|好康|園遊會|表演|展覽/;
+const EVENT_Q_SKIP_RE = /律師|法律|報修|停水|垃圾|繳費|報名查詢|查詢報名|我的報名|取消|特約|春節|懶人包|公告/;
+function eventQuestion_(t) {
+  const s = String(t || '').trim();
+  return !!s && s.length <= 40 && (s === '每月活動' || (EVENT_Q_RE.test(s) && !EVENT_Q_SKIP_RE.test(s)));
+}
+function eventsData_() {
+  const cache = CacheService.getScriptCache();
+  const hit = cache.get('events_list');
+  if (hit) { try { return JSON.parse(hit); } catch (_) { /* 重抓 */ } }
+  const get = path => {
+    const res = UrlFetchApp.fetch('https://ccs2024taiwan.pages.dev' + path, { muteHttpExceptions: true, headers: { Accept: 'application/json' } });
+    if (res.getResponseCode() !== 200) throw new Error(path + ' HTTP ' + res.getResponseCode());
+    const j = JSON.parse(res.getContentText('UTF-8'));
+    return Array.isArray(j) ? j : (j && (j.posts || j.items || j.list || j.events)) || [];
+  };
+  let list = [];
+  try { list = list.concat(get('/events-static.json')); } catch (err) { console.error('每月活動（站主上架）：' + err.message); }
+  try { list = list.concat(get('/api/posts?kind=event')); } catch (err) { console.error('每月活動（投稿）：' + err.message); }
+  const keep = list.filter(e => e && e.title && /^\d{4}-\d{2}-\d{2}$/.test(String(e.date_start || '')))
+    .map(e => ({ title: String(e.title).slice(0, 60), date_start: e.date_start, date_end: /^\d{4}-\d{2}-\d{2}$/.test(String(e.date_end || '')) ? e.date_end : '',
+      time_text: String(e.time_text || '').slice(0, 60), place: String(e.place || '').slice(0, 60), link: /^https:\/\/\S+$/.test(String(e.link || '')) ? String(e.link).slice(0, 300) : '',
+      until: String(e.until || '') }));
+  try { cache.put('events_list', JSON.stringify(keep), 600); } catch (_) { /* 太大就不快取 */ }
+  return keep;
+}
+function eventMd_(ymd) {
+  const d = new Date(ymd + 'T12:00:00+08:00');
+  return Number(ymd.slice(5, 7)) + '/' + Number(ymd.slice(8, 10)) + '（' + '日一二三四五六'[d.getUTCDay()] + '）';
+}
+/** 官方 LINE 問活動：還沒結束的每月活動（最多 6 則），附時間、地點、報名連結和網站。 */
+function eventsAnswerText_() {
+  let list;
+  try { list = eventsData_(); } catch (err) { list = []; }
+  const now = Date.now();
+  const endMs = e => e.until && !isNaN(Date.parse(e.until)) ? Date.parse(e.until) : Date.parse((e.date_end || e.date_start) + 'T23:59:59+08:00');
+  const live = list.filter(e => endMs(e) >= now).sort((a, b) => (a.date_start + a.title).localeCompare(b.date_start + b.title));
+  if (!live.length) return ['📅 廍子里大小事・每月活動', '', '目前網站上沒有還沒結束的活動。', '', '👉 每月活動：' + EVENTS_WEB_URL,
+    '有活動想讓大家知道？歡迎到網站投稿，管理員看過就會放上來。'].join('\n');
+  const lines = ['📅 廍子里大小事・每月活動', ''];
+  live.slice(0, 6).forEach(e => {
+    const started = Date.parse(e.date_start + 'T00:00:00+08:00') <= now;
+    const when = eventMd_(e.date_start) + (e.date_end && e.date_end !== e.date_start ? '–' + eventMd_(e.date_end) : '');
+    lines.push('🎈 ' + e.title, '🗓 ' + when + (e.time_text ? ' ' + e.time_text : '') + (started && e.date_end && e.date_end !== e.date_start ? '（進行中）' : ''));
+    if (e.place) lines.push('📍 ' + e.place);
+    if (e.link) lines.push('🔗 詳情／報名：' + e.link);
+    lines.push('');
+  });
+  if (live.length > 6) lines.push('（還有 ' + (live.length - 6) + ' 則，請看網站）');
+  lines.push('👉 海報和完整介紹：' + EVENTS_WEB_URL, '有活動想讓大家知道？歡迎到網站投稿。');
+  return lines.join('\n');
 }
 
 const CWA_WEATHER_Q_RE = /天氣|氣溫|溫度|下雨|降雨|雨量|颱風|寒流|冷氣團|好冷|好熱|帶傘|紫外線|氣象|晴天|陰天|會不會雨|穿什麼|穿多少/;
