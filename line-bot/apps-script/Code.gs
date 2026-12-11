@@ -5330,7 +5330,8 @@ function eventsData_() {
   let list = [];
   try { list = list.concat(get('/events-static.json')); } catch (err) { console.error('每月活動（站主上架）：' + err.message); }
   try { list = list.concat(get('/api/posts?kind=event')); } catch (err) { console.error('每月活動（投稿）：' + err.message); }
-  const keep = list.filter(e => e && e.title && /^\d{4}-\d{2}-\d{2}$/.test(String(e.date_start || '')))
+  // type:'notice'（施工通知之類）不是活動，不列
+  const keep = list.filter(e => e && e.title && e.type !== 'notice' && /^\d{4}-\d{2}-\d{2}$/.test(String(e.date_start || '')))
     .map(e => ({ title: String(e.title).slice(0, 60), date_start: e.date_start, date_end: /^\d{4}-\d{2}-\d{2}$/.test(String(e.date_end || '')) ? e.date_end : '',
       time_text: String(e.time_text || '').slice(0, 60), place: String(e.place || '').slice(0, 60), link: /^https:\/\/\S+$/.test(String(e.link || '')) ? String(e.link).slice(0, 300) : '',
       until: String(e.until || '') }));
