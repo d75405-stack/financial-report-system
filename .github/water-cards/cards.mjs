@@ -14,6 +14,8 @@ const [mode, dir = 'cards'] = process.argv.slice(2);
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '../..');
 const API = 'https://web.water.gov.tw/wateroffapi';
 const MAN = path.join(dir, 'manifest.json'), PLAN = path.join(dir, '..', 'water-plan.json');
+// 停水結束後台水開放資料會拿掉那筆的文字：進行中先記下範圍、原因、電話（cases.json），做「已恢復」圖卡時用
+const MEM = path.join(dir, 'cases.json');
 
 function fromCode() {
   const code = fs.readFileSync(path.join(ROOT, 'line-bot/apps-script/Code.gs'), 'utf8');
@@ -65,6 +67,8 @@ async function plan() {
   const byNo = {};
   (Array.isArray(open) ? open : []).forEach((o) => { if (o && o['案件編號']) byNo[String(o['案件編號'])] = o; });
   const now = Date.now(), cards = [];
+  const mem = fs.existsSync(MEM) ? JSON.parse(fs.readFileSync(MEM, 'utf8')) : {};
+  const memBefore = JSON.stringify(mem);
   for (const c of all) {
     if (!c || !c.no) continue;
     const s = caseTime(c.startDate, c.startTime), e = caseTime(c.endDate, c.endTime);
@@ -81,6 +85,9 @@ async function plan() {
       reason: clean(kind === '降壓' ? o['降壓原因'] : o['停水原因']) || n.reason || '',
       office: [clean(o['區處']), clean(o['場所'])].filter(Boolean).join(' ') || n.office || '', phone,
     };
+    const keep = ['type', 'area', 'reason', 'office', 'phone'];
+    if (base.area || base.reason) mem[base.no] = Object.assign({ end: e.t }, ...keep.map((k) => ({ [k]: base[k] })));
+    else if (mem[base.no]) keep.forEach((k) => { if (!base[k]) base[k] = mem[base.no][k] || ''; });
     if (c.actualEndTime) {
       const a = Date.parse(String(c.actualEndTime).replace(/([+-]\d\d)(\d\d)$/, '$1:$2'));
       if (now - a < 12 * 36e5 && a < e.ms - 15 * 6e4) {
@@ -95,6 +102,9 @@ async function plan() {
   const todo = cards.map((c) => Object.assign(c, { hash: crypto.createHash('sha1').update(JSON.stringify(c)).digest('hex').slice(0, 12) }))
     .filter((c) => man[c.file] !== c.hash);
   fs.writeFileSync(PLAN, JSON.stringify(todo, null, 1));
+  // 結束超過 30 天的記錄拿掉；有變才寫（沒變就不會多一筆 commit）
+  for (const k of Object.keys(mem)) if (Date.parse(String(mem[k].end).replace(' ', 'T') + ':00+08:00') < now - 30 * 864e5) delete mem[k];
+  if (JSON.stringify(mem) !== memBefore) fs.writeFileSync(MEM, JSON.stringify(mem, null, 1));
   console.log(`cases ${cards.length}, to render ${todo.length}`, todo.map((c) => c.file).join(' '));
   if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, `need=${todo.length ? 'true' : 'false'}\n`);
 }

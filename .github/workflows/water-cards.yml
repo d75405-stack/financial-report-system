@@ -46,7 +46,6 @@ jobs:
         if: steps.plan.outputs.need == 'true'
         run: node src/.github/water-cards/cards.mjs render cards
       - name: Push
-        if: steps.plan.outputs.need == 'true'
         run: |
           cd cards
           git config user.name "github-actions[bot]"
