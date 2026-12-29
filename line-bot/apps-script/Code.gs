@@ -5097,12 +5097,16 @@ function waterMatch_(all, open, pts, textHit) {
 /** 重抓台水資料，找出會影響廍子里、還沒結束的停水／降壓，存起來。 */
 function waterRefresh_() {
   const pts = BUZI_WATER_PTS.map(p => waterMerc_(p[0], p[1]));
-  const out = waterMatch_(waterFetchAll_(), waterOpenData_(), pts, o => !/北屯/.test(String(o['影響行政區'] || '')) ? ''
+  const all = waterFetchAll_();
+  // 台水已經結束的案件（actualEndTime）：給「提早恢復供水」通知用，不存
+  const ended = {};
+  all.forEach(c => { if (c && c.no && c.actualEndTime) ended[String(c.no)] = String(c.actualEndTime); });
+  const out = waterMatch_(all, waterOpenData_(), pts, o => !/北屯/.test(String(o['影響行政區'] || '')) ? ''
     : /廍子里/.test(String(o['停水地區'] || '')) ? '停水' : /廍子里/.test(String(o['降壓地區'] || '')) ? '降壓' : '');
   const data = { at: now_(), ms: Date.now(), cases: out.slice(0, 6) };
   try { PropertiesService.getScriptProperties().setProperty('WATER_CASES', JSON.stringify(data)); }
   catch (err) { console.error('停水資料存不下：' + err.message); }
-  return data;
+  return Object.assign({ ended }, data);
 }
 
 /** 存著的停水資料（超過 2 小時就重抓；抓不到用舊的）。已經結束的不列。 */
@@ -5261,7 +5265,23 @@ function waterWeb_() {
     area: c.area, reason: c.reason, office: c.office, phone: c.phone, houses: c.houses })) };
 }
 
-/** 每小時：新的停水（或時間改了）發到管理群；開始前一天早上 10 點後提醒一次。 */
+// 停水圖卡（里長 12/29「製作停水用的圖片」）：GitHub Actions 每 10 分鐘做好放在 water-cards 分支（.github/workflows/water-cards.yml），
+// 檔名規則跟 .github/water-cards/cards.mjs 一樣。通知管理群時有圖就一起附上（可以直接轉傳）。
+const WATER_CARD_BASE = 'https://raw.githubusercontent.com/d75405-stack/financial-report-system/water-cards/';
+const waterCardUrl_ = c => WATER_CARD_BASE + c.no + '-' + String(c.start).replace(/\D/g, '') + '-' + String(c.end).replace(/\D/g, '') + '.jpg';
+const waterDoneCardUrl_ = (no, actualMs) => WATER_CARD_BASE + no + '-done-' + Utilities.formatDate(new Date(actualMs), TZ, 'yyyyMMddHHmm') + '.jpg';
+function waterCardReady_(url) {
+  try {
+    const res = UrlFetchApp.fetch(url, { muteHttpExceptions: true, followRedirects: true });
+    return res.getResponseCode() === 200 && /^image\//.test(String((res.getHeaders() || {})['Content-Type'] || (res.getHeaders() || {})['content-type'] || 'image/jpeg'));
+  } catch (_) { return false; }
+}
+const waterImage_ = url => ({ type: 'image', originalContentUrl: url, previewImageUrl: url });
+
+/**
+ * 每小時：新的停水（或時間改了）發到管理群；開始前一天早上 10 點後提醒一次；台水比公告提早結束就發「已恢復供水」（里長 12/29）。
+ * 新的停水等圖卡做好一起發（最多等一輪）；已經開始或 3 小時內要開始的不等，先發文字、圖卡做好再補。
+ */
 function checkWater_() {
   const props = PropertiesService.getScriptProperties();
   const data = waterRefresh_();
@@ -5275,36 +5295,79 @@ function checkWater_() {
   };
   data.cases.forEach(c => {
     const sig = c.kind + ' ' + c.start + '~' + c.end;
+    // 舊版記錄（沒有 v）都已經通知過
+    if (!seen[c.no]) seen[c.no] = { v: 2, sig, at: now, newSent: WATER_KNOWN.indexOf(c.no) >= 0, notified: false };
     const s = seen[c.no];
-    if (!s) {
-      seen[c.no] = { sig, at: now };
-      if (WATER_KNOWN.indexOf(c.no) < 0) {
-        waterNotify_(c, 'new');
-        if (remindDue(c) || now >= c.startMs) seen[c.no].reminded = now;   // 已經快開始了，這則就當提醒
-      }
+    if (!s.v) Object.assign(s, { v: 2, newSent: true, notified: true });
+    Object.assign(s, { startMs: c.startMs, endMs: c.endMs, kind: c.kind, start: c.start, end: c.end, area: waterAreaShort_(c.area), card: waterCardUrl_(c) });
+    let ready = null;
+    const cardReady = () => (ready === null ? (ready = waterCardReady_(s.card)) : ready);
+    if (!s.newSent) {
+      const urgent = now >= c.startMs - 3 * 36e5;
+      if (!cardReady() && !urgent && now - s.at < 75 * 6e4) return;   // 圖卡還沒好：下一輪再一起發
+      waterNotify_(c, 'new', cardReady() ? s.card : '');
+      Object.assign(s, { newSent: true, notified: true, img: cardReady() });
+      if (remindDue(c) || now >= c.startMs) s.reminded = now;   // 已經快開始了，這則就當提醒
     } else if (s.sig !== sig) {
       s.sig = sig;
-      waterNotify_(c, 'changed');
+      waterNotify_(c, 'changed', cardReady() ? s.card : '');
+      Object.assign(s, { notified: true, img: cardReady() });
       if (remindDue(c)) s.reminded = now;
     }
-    if (!seen[c.no].reminded && remindDue(c)) {
-      waterNotify_(c, 'remind');
-      seen[c.no].reminded = now;
+    if (!s.reminded && remindDue(c)) {
+      waterNotify_(c, 'remind', cardReady() ? s.card : '');
+      Object.assign(s, { reminded: now, notified: true, img: s.img || cardReady() });
+    }
+    // 文字先發了、圖卡後來才做好：補發圖卡
+    if (s.notified && !s.img && cardReady()) {
+      if (waterPushGroup_([text_('📷 ' + c.start.slice(5, 10).replace('-', '/') + ' ' + (c.kind === '降壓' ? '水壓降低' : '停水') + '的圖卡，可以直接轉傳 👇'), waterImage_(s.card)])) s.img = true;
+    }
+    s.sig = sig;
+  });
+  // 台水比公告提早結束（實際恢復比原本結束早 15 分鐘以上、12 小時內）：通知「已恢復供水」，圖卡有就附上，沒有就下一輪補
+  Object.keys(seen).forEach(no => {
+    const s = seen[no], iso = data.ended && data.ended[no];
+    if (!s.v || !s.notified || !s.endMs || !iso) return;
+    const a = Date.parse(String(iso).replace(/([+-]\d\d)(\d\d)$/, '$1:$2'));
+    if (isNaN(a) || a >= s.endMs - 15 * 6e4 || now - a > 12 * 36e5) return;
+    const url = waterDoneCardUrl_(no, a);
+    if (!s.restored) {
+      const ok = waterCardReady_(url);
+      waterNotifyRestored_(no, s, a, ok ? url : '');
+      Object.assign(s, { restored: now, restoredImg: ok });
+    } else if (!s.restoredImg && waterCardReady_(url)) {
+      if (waterPushGroup_([text_('📷 已恢復供水的圖卡，可以直接轉傳 👇'), waterImage_(url)])) s.restoredImg = true;
     }
   });
   Object.keys(seen).forEach(k => { if (now - Number(seen[k].at || 0) > 60 * 864e5) delete seen[k]; });
   props.setProperty('WATER_SEEN', JSON.stringify(seen));
   return data;
 }
-function waterNotify_(c, mode) {
+/** 發到管理群（找不到管理群就傳給里長）；成功回傳 true。 */
+function waterPushGroup_(messages) {
+  const g = mgmtGroup_();
+  if (!g) { notifyOwner_(messages.filter(m => m.type === 'text').map(m => m.text).join('\n\n') + '\n\n（找不到管理群，先傳給里長）'); return false; }
+  const res = lineApi_('message/push', { to: g.groupId, messages });
+  if (!res.ok) { notifyOwner_('⚠️ 停水通知沒有發到管理群（' + res.code + '）：\n\n' + messages.filter(m => m.type === 'text').map(m => m.text).join('\n\n')); return false; }
+  return g.groupName || '管理群';
+}
+function waterNotify_(c, mode, cardUrl) {
   const head = mode === 'remind' ? '💧 停水提醒：廍子里' + (c.kind === '降壓' ? '水壓會降低' : '快停水了') + '，請先儲水'
     : mode === 'changed' ? '💧 台水更新了停水時間（廍子里在範圍內）' : '💧 台水新公告的停水（廍子里在範圍內）';
   const msg = [head, '', waterCaseText_(c), '', '🔎 網站：' + WATER_WEB_URL].join('\n');
-  const g = mgmtGroup_();
-  if (!g) { notifyOwner_(msg + '\n\n（找不到管理群，先傳給里長）'); return; }
-  const res = lineApi_('message/push', { to: g.groupId, messages: [text_(msg)] });
-  if (!res.ok) { notifyOwner_('⚠️ 停水通知沒有發到管理群（' + res.code + '），內容如下：\n\n' + msg); return; }
-  notifyOwner_('✅ 已在「' + g.groupName + '」發停水' + (mode === 'remind' ? '提醒' : '通知') + '（' + waterWhen_(c.startMs) + ' 起）');
+  const name = waterPushGroup_([text_(msg)].concat(cardUrl ? [waterImage_(cardUrl)] : []));
+  if (name) notifyOwner_('✅ 已在「' + name + '」發停水' + (mode === 'remind' ? '提醒' : '通知') + '（' + waterWhen_(c.startMs) + ' 起）' + (cardUrl ? '，附圖卡' : ''));
+}
+/** 台水提早恢復供水：發到管理群。 */
+function waterNotifyRestored_(no, s, actualMs, cardUrl) {
+  const msg = ['✅ 台水已恢復供水（比公告提早）', '',
+    (s.kind === '降壓' ? '🔽 水壓降低' : '🚱 停水') + '｜原公告 ' + waterWhen_(s.startMs) + ' 起，到 ' + waterWhen_(s.endMs) + ' 止',
+    '⏱ 實際恢復：' + waterWhen_(actualMs)]
+    .concat(s.area ? ['📍 範圍：' + s.area] : [])
+    .concat(['💡 剛恢復時水可能比較混濁，先開水龍頭放一下；高樓層、管線末端可能比較晚恢復正常水壓', '🔗 台水公告：' + WATER_CASE_URL + no, '',
+      '🔎 網站：' + WATER_WEB_URL]).join('\n');
+  const name = waterPushGroup_([text_(msg)].concat(cardUrl ? [waterImage_(cardUrl)] : []));
+  if (name) notifyOwner_('✅ 已在「' + name + '」發「已恢復供水」（' + waterWhen_(actualMs) + '）' + (cardUrl ? '，附圖卡' : ''));
 }
 
 // ───────────────────────── 每月活動（里長 12/10「官方 LINE 若有問活動，提供每月活動資訊」） ─────────────────────────
